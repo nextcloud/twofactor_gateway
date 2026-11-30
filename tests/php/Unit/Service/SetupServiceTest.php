@@ -11,6 +11,7 @@ namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
 use Exception;
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\Exception\InvalidProviderException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Exception\VerificationException;
 use OCA\TwoFactorGateway\Provider\AProvider;
@@ -26,8 +27,10 @@ use OCP\IL10N;
 use OCP\IUser;
 use OCP\L10N\IFactory as IL10NFactory;
 use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class SetupServiceTest extends TestCase {
 	private StateStorage&MockObject $stateStorage;
@@ -58,10 +61,12 @@ class SetupServiceTest extends TestCase {
 			$this->registry,
 			$this->l10n,
 			$this->gatewayDispatchService,
+			$this->createMock(LoggerInterface::class),
 		);
 	}
 
 	public function testStartSetupTransmissionError() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$identifier = '1234';
 		$user = $this->createMock(IUser::class);
 		$gateway = $this->createMock(IGateway::class);
@@ -79,6 +84,7 @@ class SetupServiceTest extends TestCase {
 	}
 
 	public function testStartSetup() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$identifier = '0123456789';
 		$gatewayName = 'signal';
 		$gateway = $this->createMock(IGateway::class);
@@ -162,5 +168,43 @@ class SetupServiceTest extends TestCase {
 		$actualState = $this->setupService->finishSetup($user, 'signal', '123456');
 
 		$this->assertEquals($verfied, $actualState);
+	}
+
+	public function testFinishSetupWithUnknownGatewayIsAVerificationError(): void {
+		$user = $this->createMock(IUser::class);
+		$this->stateStorage->method('get')->willReturn(State::verifying($user, 'nope', '0123456789', '123456'));
+		$this->providerFactory->method('get')->willThrowException(new \InvalidArgumentException('Invalid type <nope>'));
+		$this->registry->expects($this->never())->method('enableProviderFor');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->finishSetup($user, 'nope', '123456');
+	}
+
+	public static function providerLookupFailures(): array {
+		return [
+			'unknown name' => [new \InvalidArgumentException('Invalid type <nope>')],
+			'gateway catalog while building the provider' => [new InvalidProviderException('Provider <nope> does not exist')],
+		];
+	}
+
+	#[DataProvider('providerLookupFailures')]
+	public function testDisableUnknownGatewayIsAVerificationError(\Exception $failure): void {
+		$this->providerFactory->method('get')->willThrowException($failure);
+		$this->registry->expects($this->never())->method('disableProviderFor');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->disable($this->createMock(IUser::class), 'nope');
+	}
+
+	/** Unknown names and catalog driver ids (no provider of their own) are refused before a code is sent. */
+	public function testStartSetupWithoutProviderSendsNoCode(): void {
+		$this->providerFactory->method('get')->willThrowException(new \InvalidArgumentException('Invalid type <gowhatsapp>'));
+		$this->gatewayFactory->expects($this->never())->method('get');
+		$this->gatewayDispatchService->expects($this->never())->method('sendForUser');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->startSetup($this->createMock(IUser::class), 'gowhatsapp', '0123456789');
 	}
 }

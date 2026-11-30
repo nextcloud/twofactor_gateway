@@ -123,7 +123,7 @@ describe('LoginSetup', () => {
 	it('surfaces a verification error when the confirm call fails', async () => {
 		const axios = (await import('@nextcloud/axios')).default
 		vi.mocked(axios.get).mockResolvedValueOnce({ data: { state: 2, phoneNumber: '+33' } })
-		vi.mocked(axios.post).mockRejectedValueOnce({ response: { data: { ocs: { data: { message: 'Wrong code' } } } } })
+		vi.mocked(axios.post).mockRejectedValueOnce({ response: { data: { message: 'Wrong code' } } })
 
 		const wrapper = mount(LoginSetup, { props: makeProps() })
 		await flushPromises()
