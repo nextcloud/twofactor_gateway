@@ -96,6 +96,8 @@ class Configure extends Command {
 		$existingDefaultId = $this->findDefaultInstanceId($gateway);
 
 		$result = $gateway->cliConfigure($input, $output);
+		// Settings were cached before the prompts; SMS may have a new driver now.
+		$gateway->resetSettings();
 
 		if ($result !== Command::SUCCESS) {
 			return $result;
@@ -116,6 +118,8 @@ class Configure extends Command {
 		} else {
 			$this->configService->createInstance($gateway, 'Default', $config);
 		}
+		// A new driver (SMS, Telegram) can change which of the other instances are complete.
+		$this->configService->refreshCompletenessWithDrivers($gateway);
 
 		return Command::SUCCESS;
 	}

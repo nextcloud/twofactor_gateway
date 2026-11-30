@@ -11,41 +11,86 @@ namespace OCA\TwoFactorGateway\Tests\Unit\AppInfo;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Notification\Notifier;
+use OCA\TwoFactorGateway\Provider\Channel\Signal\Provider as SignalProvider;
+use OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider as TelegramProvider;
+use OCA\TwoFactorGateway\Provider\Channel\XMPP\Provider as XMPPProvider;
 use OCA\TwoFactorGateway\Provider\Factory;
 use OCA\TwoFactorGateway\Provider\Gateway\BootstrapFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGatewayBootstrap;
+use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\AppFramework\Bootstrap\IRegistrationContext;
 
 class ApplicationTest extends AppTestCase {
-	public function testRegisterPublishesNotifierAndProviders(): void {
+	public function testRegisterPublishesNotifierAndProvidersOfConfiguredGateways(): void {
 		$context = $this->createMock(IRegistrationContext::class);
-		$bootstrapFactory = $this->createMock(BootstrapFactory::class);
 		$gatewayBootstrap = $this->createMock(IGatewayBootstrap::class);
-		$providerFactory = $this->createMock(Factory::class);
 
 		$context->expects($this->once())
 			->method('registerNotifierService')
 			->with(Notifier::class);
-
 		$gatewayBootstrap->expects($this->once())
 			->method('register')
 			->with($context);
 
-		$providerFactory->method('getFqcnList')->willReturn([
-			DummyTwoFactorProvider::class,
-		]);
+		$this->assertSame(
+			[SignalProvider::class],
+			$this->registeredProviders($context, ['signal' => true, 'telegram' => false, 'xmpp' => false], [$gatewayBootstrap]),
+		);
+	}
 
-		$context->expects($this->once())
-			->method('registerTwoFactorProvider')
-			->with(DummyTwoFactorProvider::class);
+	public function testRegisterKeepsProviderWhenVisibilityCheckFails(): void {
+		$context = $this->createMock(IRegistrationContext::class);
 
-		$bootstrapFactory->method('getInstances')->willReturn([$gatewayBootstrap]);
+		$this->assertSame(
+			[SignalProvider::class, TelegramProvider::class, XMPPProvider::class],
+			$this->registeredProviders($context, ['signal' => true]),
+		);
+	}
 
-		$app = new class($bootstrapFactory, $providerFactory) extends Application {
+	public function testRegisterKeepsAllProvidersWhenVisibilityServiceIsUnavailable(): void {
+		$context = $this->createMock(IRegistrationContext::class);
+
+		$this->assertSame(
+			[SignalProvider::class, TelegramProvider::class, XMPPProvider::class],
+			$this->registeredProviders($context, null),
+		);
+	}
+
+	/**
+	 * @param array<string, bool>|null $visible gateway => visible; missing gateways throw, null fails the service itself
+	 * @param list<IGatewayBootstrap> $bootstraps
+	 * @return list<string>
+	 */
+	private function registeredProviders(IRegistrationContext $context, ?array $visible, array $bootstraps = []): array {
+		$registered = [];
+		$context->method('registerTwoFactorProvider')
+			->willReturnCallback(function (string $class) use (&$registered): void {
+				$registered[] = $class;
+			});
+
+		$bootstrapFactory = $this->createMock(BootstrapFactory::class);
+		$bootstrapFactory->method('getInstances')->willReturn($bootstraps);
+
+		$providerFactory = $this->createMock(Factory::class);
+		$providerFactory->method('getFqcnList')->willReturn([SignalProvider::class, TelegramProvider::class, XMPPProvider::class]);
+
+		$visibility = null;
+		if ($visible !== null) {
+			$visibility = $this->createMock(GatewayInstanceRegistry::class);
+			$visibility->method('isConfigured')->willReturnCallback(static function (string $gateway) use ($visible): bool {
+				if (!array_key_exists($gateway, $visible)) {
+					throw new \RuntimeException('app config unavailable');
+				}
+				return $visible[$gateway];
+			});
+		}
+
+		$app = new class($bootstrapFactory, $providerFactory, $visibility) extends Application {
 			public function __construct(
 				private BootstrapFactory $bootstrapFactory,
 				private Factory $providerFactory,
+				private ?GatewayInstanceRegistry $visibility,
 			) {
 				parent::__construct();
 			}
@@ -57,11 +102,13 @@ class ApplicationTest extends AppTestCase {
 			protected function getProviderFactory(): Factory {
 				return $this->providerFactory;
 			}
+
+			protected function getInstanceRegistry(): GatewayInstanceRegistry {
+				return $this->visibility ?? throw new \RuntimeException('database unavailable');
+			}
 		};
-
 		$app->register($context);
-	}
-}
 
-class DummyTwoFactorProvider {
+		return $registered;
+	}
 }

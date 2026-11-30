@@ -78,6 +78,11 @@ abstract class AGateway implements IGateway {
 		return $this->getConfiguration();
 	}
 
+	/** Forgets the cached settings, e.g. after the SMS driver was changed. */
+	public function resetSettings(): void {
+		$this->settings = null;
+	}
+
 	#[\Override]
 	public function getSettings(): Settings {
 		if ($this->settings !== null) {

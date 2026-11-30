@@ -34,6 +34,7 @@ class SetupService {
 		private IL10N $l10n,
 		private GatewayDispatchService $gatewayDispatchService,
 		private LoggerInterface $logger,
+		private GatewayInstanceRegistry $instanceRegistry,
 	) {
 	}
 
@@ -64,6 +65,7 @@ class SetupService {
 		// resolves them, but they have no provider, so finishing would fail after
 		// the code was sent.
 		$this->resolveProvider($gatewayName);
+		$this->assertConfigured($gatewayName);
 		$verificationNumber = $this->random->generate(6, ISecureRandom::CHAR_DIGITS);
 		$gateway = $this->gatewayFactory->get($gatewayName);
 		try {
@@ -89,6 +91,7 @@ class SetupService {
 
 	public function finishSetup(IUser $user, string $gatewayName, string $token): State {
 		$provider = $this->resolveProvider($gatewayName);
+		$this->assertConfigured($gatewayName);
 		$state = $this->stateStorage->get($user, $gatewayName);
 		if (is_null($state->getVerificationCode())) {
 			throw new VerificationException($this->l10n->t('no verification code set'));
@@ -106,6 +109,18 @@ class SetupService {
 			);
 		} catch (Exception $e) {
 			throw new VerificationException($e->getMessage());
+		}
+	}
+
+	/**
+	 * Unconfigured gateways are not registered as providers, so enabling one
+	 * would leave the user with a second factor that cannot be loaded at login.
+	 *
+	 * @throws VerificationException
+	 */
+	private function assertConfigured(string $gatewayName): void {
+		if (!$this->instanceRegistry->isConfigured($gatewayName)) {
+			throw new VerificationException($this->l10n->t('This gateway is not configured'));
 		}
 	}
 

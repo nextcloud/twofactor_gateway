@@ -19,6 +19,7 @@ use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Provider\State;
 use OCA\TwoFactorGateway\Service\GatewayDispatchService;
+use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Service\SetupService;
 use OCA\TwoFactorGateway\Service\StateStorage;
 use OCP\Authentication\TwoFactorAuth\IRegistry;
@@ -40,6 +41,8 @@ class SetupServiceTest extends TestCase {
 	private SetupService $setupService;
 	private GatewayDispatchService&MockObject $gatewayDispatchService;
 	private IL10N $l10n;
+	private GatewayInstanceRegistry&MockObject $instanceRegistry;
+	private bool $configured = true;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -51,6 +54,8 @@ class SetupServiceTest extends TestCase {
 		$this->registry = $this->createMock(IRegistry::class);
 		$this->gatewayDispatchService = $this->createMock(GatewayDispatchService::class);
 		$this->l10n = \OCP\Server::get(IL10NFactory::class)->get(Application::APP_ID);
+		$this->instanceRegistry = $this->createMock(GatewayInstanceRegistry::class);
+		$this->instanceRegistry->method('isConfigured')->willReturnCallback(fn (): bool => $this->configured);
 
 		$this->setupService = new SetupService(
 			$this->stateStorage,
@@ -61,6 +66,7 @@ class SetupServiceTest extends TestCase {
 			$this->l10n,
 			$this->gatewayDispatchService,
 			$this->createMock(LoggerInterface::class),
+			$this->instanceRegistry,
 		);
 	}
 
@@ -210,5 +216,29 @@ class SetupServiceTest extends TestCase {
 
 		$this->expectException(VerificationException::class);
 		$this->setupService->startSetup($this->createMock(IUser::class), 'gowhatsapp', '0123456789');
+	}
+
+	public function testStartSetupRejectsGatewayThatIsNotConfigured(): void {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$this->configured = false;
+		$this->gatewayDispatchService->expects($this->never())->method('sendForUser');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage('This gateway is not configured');
+		$this->setupService->startSetup($this->createMock(IUser::class), 'xmpp', '0123456789');
+	}
+
+	public function testFinishSetupRejectsGatewayThatIsNotConfigured(): void {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$user = $this->createMock(IUser::class);
+		$this->stateStorage->method('get')->willReturn(State::verifying($user, 'xmpp', '0123456789', '123456'));
+		$this->configured = false;
+		$this->registry->expects($this->never())->method('enableProviderFor');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage('This gateway is not configured');
+		$this->setupService->finishSetup($user, 'xmpp', '123456');
 	}
 }
