@@ -1045,7 +1045,7 @@
             "delete": {
                 "operationId": "admin_gateway-delete-instance",
                 "summary": "Delete a configuration instance",
-                "description": "This endpoint requires admin access",
+                "description": "Deleting the last instance of a gateway also removes its remaining configuration and the two-factor data of all users who set it up; only full admins may do that.\nThis endpoint requires admin access",
                 "tags": [
                     "admin_gateway"
                 ],
@@ -1074,6 +1074,19 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "purge",
+                        "in": "query",
+                        "description": "Confirm that deleting the last instance removes the gateway with its users' data",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0,
+                            "enum": [
+                                0,
+                                1
+                            ]
                         }
                     },
                     {
@@ -1193,7 +1206,7 @@
                         }
                     },
                     "403": {
-                        "description": "Permission denied for this instance",
+                        "description": "Permission denied for this instance, or only full admins may delete the last instance",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1220,6 +1233,85 @@
                                                     "properties": {
                                                         "message": {
                                                             "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Removing the gateway failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Deleting the last instance needs purge=true",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        },
+                                                        "needsPurge": {
+                                                            "type": "boolean"
                                                         }
                                                     }
                                                 }

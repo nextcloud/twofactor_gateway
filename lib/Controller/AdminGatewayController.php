@@ -25,8 +25,10 @@ use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
+use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
+use OCA\TwoFactorGateway\Service\GatewayPurgeService;
 use OCA\TwoFactorGateway\Service\GatewayViewScope;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -34,9 +36,11 @@ use OCP\AppFramework\Http\Attribute\AuthorizedAdminSetting;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IGroupManager;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
+use Psr\Log\LoggerInterface;
 
 /** @psalm-import-type TwoFactorGatewayAdminScreen from \OCA\TwoFactorGateway\ResponseDefinitions */
 class AdminGatewayController extends OCSController {
@@ -52,6 +56,10 @@ class AdminGatewayController extends OCSController {
 		private GatewayPermissionService $gatewayPermissionService,
 		private GatewayInteractiveSetupSessionService $gatewayInteractiveSetupSessionService,
 		private IUserSession $userSession,
+		private GatewayInstanceRegistry $gatewayInstanceRegistry,
+		private GatewayPurgeService $gatewayPurgeService,
+		private IL10N $l10n,
+		private LoggerInterface $logger,
 	) {
 		parent::__construct('twofactor_gateway', $request);
 	}
@@ -236,19 +244,26 @@ class AdminGatewayController extends OCSController {
 	/**
 	 * Delete a configuration instance
 	 *
+	 * Deleting the last instance of a gateway also removes its remaining
+	 * configuration and the two-factor data of all users who set it up; only
+	 * full admins may do that.
+	 *
 	 * @param string $gateway The gateway id
 	 * @param string $instanceId The instance id
+	 * @param bool $purge Confirm that deleting the last instance removes the gateway with its users' data
 	 *
-	 * @return DataResponse<Http::STATUS_OK, array<empty>, array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>
+	 * @return DataResponse<Http::STATUS_OK, array<empty>, array{}>|DataResponse<Http::STATUS_NOT_FOUND, array{message: string}, array{}>|DataResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|DataResponse<Http::STATUS_FORBIDDEN, array{message: string}, array{}>|DataResponse<Http::STATUS_INTERNAL_SERVER_ERROR, array{message: string}, array{}>|DataResponse<Http::STATUS_CONFLICT, array{message: string, needsPurge?: bool}, array{}>
 	 *
 	 * 200: OK
 	 * 404: Instance not found
 	 * 400: Unknown gateway
-	 * 403: Permission denied for this instance
+	 * 403: Permission denied for this instance, or only full admins may delete the last instance
+	 * 500: Removing the gateway failed
+	 * 409: Deleting the last instance needs purge=true
 	 */
 	#[AuthorizedAdminSetting(\OCA\TwoFactorGateway\Settings\AdminSettings::class)]
 	#[ApiRoute(verb: 'DELETE', url: '/admin/gateways/{gateway}/instances/{instanceId}')]
-	public function deleteInstance(string $gateway, string $instanceId): DataResponse {
+	public function deleteInstance(string $gateway, string $instanceId, bool $purge = false): DataResponse {
 		$actor = $this->currentActor();
 
 		try {
@@ -260,8 +275,30 @@ class AdminGatewayController extends OCSController {
 		try {
 			$instance = $this->configService->getInstance($gw, $instanceId);
 			$this->gatewayPermissionService->assertCanDeleteInstance($actor, $instance);
-			$this->configService->deleteInstance($gw, $instanceId);
-			$this->syncSessionMonitorSafely($gw);
+			// The last instance takes the gateway's remaining configuration and
+			// its users' two-factor data with it, so nothing is left orphaned.
+			// That affects all users, so only full admins may do it.
+			$gatewayName = GatewayInstanceRegistry::gatewayOf($gateway);
+			if ($this->gatewayInstanceRegistry->countInstances($gatewayName) > 1) {
+				$this->configService->deleteInstance($gw, $instanceId);
+				$this->syncSessionMonitorSafely($gw);
+				return new DataResponse([]);
+			}
+			if ($this->gatewayPermissionService->resolveViewScope($actor) !== GatewayViewScope::ADMIN) {
+				return new DataResponse(['message' => $this->l10n->t('Only administrators can delete the last instance of a gateway, because it removes the gateway for all users.')], Http::STATUS_FORBIDDEN);
+			}
+			if (!$purge) {
+				return new DataResponse([
+					'message' => $this->l10n->t('This is the last instance of the gateway. Deleting it removes the gateway for all users who set it up.'),
+					'needsPurge' => true,
+				], Http::STATUS_CONFLICT);
+			}
+			try {
+				$this->gatewayPurgeService->purge($gatewayName);
+			} catch (\Throwable $e) {
+				$this->logger->error('Removing gateway {gateway} failed', ['gateway' => $gatewayName, 'exception' => $e]);
+				return new DataResponse(['message' => $this->l10n->t('Removing the gateway failed. Nothing or only part of it was removed; check the log, then run "occ twofactorauth:gateway:remove %s".', [$gatewayName])], Http::STATUS_INTERNAL_SERVER_ERROR);
+			}
 			return new DataResponse([]);
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);

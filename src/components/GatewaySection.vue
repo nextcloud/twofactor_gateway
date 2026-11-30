@@ -81,6 +81,7 @@
 					{{ t('twofactor_gateway', 'Cancel') }}
 				</NcButton>
 				<NcButton
+					v-if="!deleteError"
 					variant="error"
 					:disabled="deleting"
 					@click="doDelete">
@@ -159,6 +160,7 @@ import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { t } from '@nextcloud/l10n'
 import {
+	ocsErrorData,
 	useGatewayAdminApi,
 	type GatewayInfo,
 	type GatewayInstance,
@@ -219,17 +221,29 @@ export default defineComponent({
 			// Delete dialog
 			showDeleteDialog: false,
 			deletingInstanceId: '',
+			deleteError: '',
+			purgeConfirmed: false,
 			deleting: false,
 		}
 	},
 
 	computed: {
 		deleteConfirmMessage(): string {
+			if (this.deleteError) {
+				return this.deleteError
+			}
 			const inst = this.instances.find((i) => i.id === this.deletingInstanceId)
-			return t(
+			const message = t(
 				'twofactor_gateway',
 				'Are you sure you want to delete the instance "{label}"? This action cannot be undone.',
 				{ label: inst?.label ?? '' },
+			)
+			if (!this.purgeConfirmed) {
+				return message
+			}
+			return message + ' ' + t(
+				'twofactor_gateway',
+				'It is the last instance of this gateway: all users who set up this gateway lose it as a second factor.',
 			)
 		},
 	},
@@ -303,7 +317,7 @@ export default defineComponent({
 					}
 				} else {
 					updated = await this.gatewayAdminApi.createInstance(payload.gatewayId, payload.label, payload.config)
-					this.instances.push(updated)
+					this.instances = [...this.instances.map((i) => ({ ...i, isLastInstance: false })), updated]
 				}
 				this.showModal = false
 				/**
@@ -321,18 +335,32 @@ export default defineComponent({
 
 		confirmDelete(instanceId: string) {
 			this.deletingInstanceId = instanceId
+			this.deleteError = ''
+			// The warning in the dialog is the confirmation for the last instance.
+			this.purgeConfirmed = this.instances.find((i) => i.id === instanceId)?.isLastInstance === true
 			this.showDeleteDialog = true
 		},
 
 		async doDelete() {
 			this.deleting = true
+			this.deleteError = ''
 			try {
-				await this.gatewayAdminApi.deleteInstance(this.gateway.id, this.deletingInstanceId)
-				this.instances = this.instances.filter((i) => i.id !== this.deletingInstanceId)
+				await this.gatewayAdminApi.deleteInstance(this.gateway.id, this.deletingInstanceId, this.purgeConfirmed)
+				const remaining = this.instances.filter((i) => i.id !== this.deletingInstanceId)
+				// Only full admins get isLastInstance; delegated admins do not see all instances.
+				this.instances = remaining.map((i) => (i.isLastInstance === undefined ? i : { ...i, isLastInstance: remaining.length === 1 }))
 				this.showDeleteDialog = false
 				this.$emit('updated')
 			} catch (err) {
 				console.error('Failed to delete gateway instance', err)
+				const data = ocsErrorData(err)
+				if (data.needsPurge) {
+					// It became the last instance meanwhile: show the warning and let the admin confirm.
+					this.purgeConfirmed = true
+				} else {
+					this.deleteError = data.message || t('twofactor_gateway', 'The instance could not be deleted.')
+				}
+				this.$emit('updated')
 			} finally {
 				this.deleting = false
 			}

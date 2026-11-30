@@ -28,18 +28,22 @@ use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
+use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
+use OCA\TwoFactorGateway\Service\GatewayPurgeService;
 use OCA\TwoFactorGateway\Service\GatewayViewScope;
 use OCP\AppFramework\Http;
 use OCP\IAppConfig;
 use OCP\IGroup;
 use OCP\IGroupManager;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -56,6 +60,11 @@ class AdminGatewayControllerTest extends TestCase {
 	private GatewayViewScope $resolvedViewScope;
 	private IUser&MockObject $actor;
 	private IUserSession&MockObject $userSession;
+	private GatewayInstanceRegistry&MockObject $gatewayInstanceRegistry;
+	private GatewayPurgeService&MockObject $gatewayPurgeService;
+	private LoggerInterface&MockObject $logger;
+	private int $instanceCount = 2;
+	private ?string $countedGateway = null;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -70,6 +79,15 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->gatewayPermissionService = $this->createMock(GatewayPermissionService::class);
 		$this->userSession = $this->createMock(IUserSession::class);
+		$this->gatewayInstanceRegistry = $this->createMock(GatewayInstanceRegistry::class);
+		$this->gatewayPurgeService = $this->createMock(GatewayPurgeService::class);
+		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->gatewayInstanceRegistry->method('countInstances')->willReturnCallback(function (string $gateway): int {
+			$this->countedGateway = $gateway;
+			return $this->instanceCount;
+		});
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 		$this->resolvedViewScope = GatewayViewScope::ADMIN;
 		$this->gatewayConfigurationSyncService->method('syncAfterConfigurationChange');
 		$this->actor->method('getUID')->willReturn('admin-user');
@@ -96,6 +114,10 @@ class AdminGatewayControllerTest extends TestCase {
 			$this->gatewayPermissionService,
 			$this->gatewayInteractiveSetupSessionService,
 			$this->userSession,
+			$this->gatewayInstanceRegistry,
+			$this->gatewayPurgeService,
+			$l10n,
+			$this->logger,
 		);
 	}
 
@@ -621,6 +643,76 @@ class AdminGatewayControllerTest extends TestCase {
 		$response = $this->controller->deleteInstance('xmpp', 'ghi789');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testDeletingTheLastInstancePurgesTheGatewayInsteadOfDeletingIt(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->instanceCount = 1;
+		$this->configService->expects($this->never())->method('deleteInstance');
+		$this->gatewayPurgeService->expects($this->once())->method('purge')->with('xmpp');
+
+		$response = $this->controller->deleteInstance('xmpp', 'ghi789', true);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testDeletingAnInstanceKeepsUsersWhileOthersRemain(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->instanceCount = 2;
+		$this->configService->expects($this->once())->method('deleteInstance')->with($gateway, 'ghi789');
+		$this->gatewayPurgeService->expects($this->never())->method('purge');
+
+		$this->assertSame(Http::STATUS_OK, $this->controller->deleteInstance('xmpp', 'ghi789')->getStatus());
+	}
+
+	public function testDeletingTheLastInstanceNeedsExplicitPurge(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->instanceCount = 1;
+		$this->configService->expects($this->never())->method('deleteInstance');
+		$this->gatewayPurgeService->expects($this->never())->method('purge');
+
+		$response = $this->controller->deleteInstance('xmpp', 'ghi789');
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertTrue($response->getData()['needsPurge']);
+	}
+
+	public function testDelegatedAdminCannotDeleteTheLastInstance(): void {
+		$this->resolvedViewScope = GatewayViewScope::DELEGATED;
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->instanceCount = 1;
+		$this->configService->expects($this->never())->method('deleteInstance');
+		$this->gatewayPurgeService->expects($this->never())->method('purge');
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->deleteInstance('xmpp', 'ghi789')->getStatus());
+	}
+
+	public function testFailedPurgeIsLoggedAndReported(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->instanceCount = 1;
+		$this->gatewayPurgeService->method('purge')->willThrowException(new \RuntimeException('database gone'));
+		$this->logger->expects($this->once())->method('error');
+
+		$response = $this->controller->deleteInstance('xmpp', 'ghi789', true);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+		$this->assertStringContainsString('occ twofactorauth:gateway:remove xmpp', $response->getData()['message']);
+	}
+
+	public function testDriverIdInTheRouteCountsAndPurgesTheWholeGateway(): void {
+		$gateway = $this->makeGatewayMock('gowhatsapp');
+		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
+		$this->instanceCount = 1;
+		$this->gatewayPurgeService->expects($this->once())->method('purge')->with('whatsapp');
+
+		$this->controller->deleteInstance('gowhatsapp', 'ghi789', true);
+
+		$this->assertSame('whatsapp', $this->countedGateway);
 	}
 
 	public function testDeleteInstanceReturns404WhenNotFound(): void {
