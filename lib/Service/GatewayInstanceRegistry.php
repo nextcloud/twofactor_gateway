@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 LibreCode coop and contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\TwoFactorGateway\Service;
+
+use OCA\TwoFactorGateway\AppInfo\Application;
+use OCP\IAppConfig;
+
+/**
+ * Counts the instances of a gateway and its catalog drivers.
+ *
+ * Only reads non-lazy app config keys that core has already loaded, so it is
+ * cheap enough for every request.
+ */
+class GatewayInstanceRegistry {
+	/**
+	 * Catalog drivers with their own instance registry, per gateway.
+	 * GatewayInstanceRegistryTest checks this against the driver classes.
+	 */
+	public const DRIVER_IDS = [
+		'whatsapp' => ['gowhatsapp', 'whatsappbusiness'],
+	];
+
+	public function __construct(
+		private IAppConfig $appConfig,
+	) {
+	}
+
+	/**
+	 * Decode a stored instance registry. Anything but a JSON array is empty.
+	 *
+	 * @return list<array<string, mixed>>
+	 */
+	public static function decodeRegistry(string $raw): array {
+		$data = json_decode($raw, true);
+		return is_array($data) ? array_values($data) : [];
+	}
+
+	/** The gateway a catalog driver belongs to; other ids are returned unchanged. */
+	public static function gatewayOf(string $id): string {
+		$id = strtolower($id);
+		foreach (self::DRIVER_IDS as $gatewayName => $driverIds) {
+			if (in_array($id, $driverIds, true)) {
+				return $gatewayName;
+			}
+		}
+		return $id;
+	}
+
+	/**
+	 * The gateway and its catalog drivers.
+	 *
+	 * @return list<string>
+	 */
+	public static function registryIds(string $gatewayName): array {
+		$gatewayName = self::gatewayOf($gatewayName);
+		return [$gatewayName, ...(self::DRIVER_IDS[$gatewayName] ?? [])];
+	}
+
+	/** Instances of the gateway and its catalog drivers. */
+	public function countInstances(string $gatewayName): int {
+		$count = 0;
+		foreach (self::registryIds($gatewayName) as $id) {
+			$registry = $this->appConfig->getValueString(Application::APP_ID, GatewayConfigService::registryKey($id), '[]');
+			$count += count(self::decodeRegistry($registry));
+		}
+		return $count;
+	}
+}
