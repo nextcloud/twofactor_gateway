@@ -43,8 +43,8 @@ class SettingsController extends OCSController {
 	 * @return JSONResponse<Http::STATUS_OK, TwoFactorGatewayState, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>|JSONResponse<Http::STATUS_SERVICE_UNAVAILABLE, array{}, array{}>
 	 *
 	 * 200: OK
-	 * 400: User not found
-	 * 503: Gateway wasn't configured yed
+	 * 400: User not found or invalid gateway
+	 * 503: Gateway wasn't configured yet
 	 */
 	#[NoAdminRequired]
 	#[NoTwoFactorRequired]
@@ -56,6 +56,11 @@ class SettingsController extends OCSController {
 			return new JSONResponse(['message' => 'User not found'], Http::STATUS_BAD_REQUEST);
 		}
 
+		try {
+			$this->setup->assertGatewayExists($gateway);
+		} catch (VerificationException $e) {
+			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		}
 		if (!$this->gatewayRuntimeAvailabilityService->isAvailableForUser($user, $gateway)) {
 			return new JSONResponse([], Http::STATUS_SERVICE_UNAVAILABLE);
 		}
@@ -72,7 +77,7 @@ class SettingsController extends OCSController {
 	 * @return JSONResponse<Http::STATUS_OK, array{phoneNumber: ?string}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: OK
-	 * 400: User not found
+	 * 400: User not found, invalid gateway or verification failed
 	 */
 	#[NoAdminRequired]
 	#[NoTwoFactorRequired]
@@ -104,7 +109,7 @@ class SettingsController extends OCSController {
 	 * @return JSONResponse<Http::STATUS_OK, array{}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: OK
-	 * 400: User not found
+	 * 400: User not found, invalid gateway or verification failed
 	 */
 	#[NoAdminRequired]
 	#[NoTwoFactorRequired]
@@ -129,10 +134,10 @@ class SettingsController extends OCSController {
 	 * Disable a gateway
 	 *
 	 * @param string $gateway The gateway name
-	 * @return JSONResponse<Http::STATUS_OK, array{}, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>>
+	 * @return JSONResponse<Http::STATUS_OK, TwoFactorGatewayState, array{}>|JSONResponse<Http::STATUS_BAD_REQUEST, array{message: string}, array{}>
 	 *
 	 * 200: OK
-	 * 400: User not found
+	 * 400: User not found, invalid gateway or verification failed
 	 */
 	#[NoAdminRequired]
 	#[ApiRoute(verb: 'DELETE', url: '/settings/{gateway}/verification')]
@@ -143,6 +148,10 @@ class SettingsController extends OCSController {
 			return new JSONResponse(['message' => 'User not found'], Http::STATUS_BAD_REQUEST);
 		}
 
-		return new JSONResponse($this->setup->disable($user, $gateway));
+		try {
+			return new JSONResponse($this->setup->disable($user, $gateway)->jsonSerialize());
+		} catch (VerificationException $e) {
+			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+		}
 	}
 }
