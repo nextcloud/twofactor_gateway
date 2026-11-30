@@ -11,13 +11,16 @@ namespace OCA\TwoFactorGateway\Command;
 
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
-use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
+use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
+use OCA\TwoFactorGateway\Service\GatewayPurgeService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
+use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 class Remove extends Command {
 	/** @var AGateway[] */
@@ -25,10 +28,11 @@ class Remove extends Command {
 
 	public function __construct(
 		private Factory $gatewayFactory,
-		private GatewayConfigurationSyncService $gatewayConfigurationSyncService,
+		private GatewayPurgeService $gatewayPurgeService,
+		private GatewayInstanceRegistry $gatewayInstanceRegistry,
 	) {
 		parent::__construct('twofactorauth:gateway:remove');
-		$this->setDescription('Remove a gateway configuration');
+		$this->setDescription('Remove a gateway: its instances, its configuration and the two-factor data of all users who set it up');
 
 		$fqcnList = $this->gatewayFactory->getFqcnList();
 		foreach ($fqcnList as $fqcn) {
@@ -40,6 +44,12 @@ class Remove extends Command {
 			'gateway',
 			InputArgument::OPTIONAL,
 			'The gateway id: ' . implode(', ', array_keys($this->gateways))
+		);
+		$this->addOption(
+			'force',
+			'f',
+			InputOption::VALUE_NONE,
+			'Remove without asking, even if users lose this second factor',
 		);
 	}
 
@@ -57,14 +67,31 @@ class Remove extends Command {
 				return Command::FAILURE;
 			}
 			$gatewayName = $selectedGatewayId;
-			$gateway = $this->gateways[$selectedGatewayId];
-		} else {
-			$gateway = $this->gateways[$gatewayName];
 		}
 
-		$gateway->remove();
-		$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gateway);
-		$output->writeln("Removed configuration for gateway $gatewayName");
-		return 0;
+		$enabled = count($this->gatewayPurgeService->getEnabledUserIds($gatewayName));
+		$others = count($this->gatewayPurgeService->getOtherUserIdsWithData($gatewayName));
+		$instances = $this->gatewayInstanceRegistry->countInstances($gatewayName);
+		if (($enabled > 0 || $others > 0 || $instances > 0) && !$input->getOption('force')) {
+			$output->writeln("<comment>This deletes $instances instance(s) of $gatewayName and the setup data of $others user(s). $enabled user(s) use it as a second factor and will lose it; with enforced two-factor authentication they have to set up another one at their next login.</comment>");
+			if (!$input->isInteractive()) {
+				$output->writeln('<error>Not removed. Use --force to remove anyway.</error>');
+				return Command::FAILURE;
+			}
+			$question = new ConfirmationQuestion('Remove anyway? [y/N] ', false);
+			if (!(new QuestionHelper())->ask($input, $output, $question)) {
+				$output->writeln('Not removed.');
+				return Command::FAILURE;
+			}
+		}
+
+		try {
+			$enabled = $this->gatewayPurgeService->purge($gatewayName);
+		} catch (\Throwable $e) {
+			$output->writeln("<error>Removing gateway $gatewayName failed: {$e->getMessage()}. Nothing or only part of it was removed; check the log, then run the command again.</error>");
+			return Command::FAILURE;
+		}
+		$output->writeln("Removed gateway $gatewayName. $enabled user(s) lost this second factor, setup data of $others more user(s) was deleted.");
+		return Command::SUCCESS;
 	}
 }

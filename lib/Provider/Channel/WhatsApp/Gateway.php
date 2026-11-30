@@ -32,6 +32,22 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IPro
 		parent::__construct($appConfig);
 	}
 
+	/**
+	 * Without settings, remove the primary configuration of every driver, not
+	 * only of the selected one, as the SMS and Telegram gateways do.
+	 */
+	#[\Override]
+	public function remove(?Settings $settings = null): void {
+		if ($settings !== null) {
+			parent::remove($settings);
+			return;
+		}
+		$selector = $this->getProviderSelectorField();
+		foreach ($this->getProviderCatalog() as $provider) {
+			parent::remove(new Settings(name: 'WhatsApp', id: 'whatsapp', fields: [$selector, ...$provider['fields']]));
+		}
+	}
+
 	#[\Override]
 	public function createSettings(): Settings {
 		$fields = [$this->getProviderSelectorField()];
