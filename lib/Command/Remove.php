@@ -9,9 +9,11 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Command;
 
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
 use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayPurgeService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
@@ -30,6 +32,7 @@ class Remove extends Command {
 		private Factory $gatewayFactory,
 		private GatewayPurgeService $gatewayPurgeService,
 		private GatewayInstanceRegistry $gatewayInstanceRegistry,
+		private GatewayLock $gatewayLock,
 	) {
 		parent::__construct('twofactorauth:gateway:remove');
 		$this->setDescription('Remove a gateway: its instances, its configuration and the two-factor data of all users who set it up');
@@ -69,10 +72,10 @@ class Remove extends Command {
 			$gatewayName = $selectedGatewayId;
 		}
 
-		$enabled = count($this->gatewayPurgeService->getEnabledUserIds($gatewayName));
-		$others = count($this->gatewayPurgeService->getOtherUserIdsWithData($gatewayName));
-		$instances = $this->gatewayInstanceRegistry->countInstances($gatewayName);
-		if (($enabled > 0 || $others > 0 || $instances > 0) && !$input->getOption('force')) {
+		$shown = $this->counts($gatewayName);
+		[$enabled, $others, $instances] = $shown;
+		$force = (bool)$input->getOption('force');
+		if (($enabled > 0 || $others > 0 || $instances > 0) && !$force) {
 			$output->writeln("<comment>This deletes $instances instance(s) of $gatewayName and the setup data of $others user(s). $enabled user(s) use it as a second factor and will lose it; with enforced two-factor authentication they have to set up another one at their next login.</comment>");
 			if (!$input->isInteractive()) {
 				$output->writeln('<error>Not removed. Use --force to remove anyway.</error>');
@@ -86,12 +89,36 @@ class Remove extends Command {
 		}
 
 		try {
-			$enabled = $this->gatewayPurgeService->purge($gatewayName);
+			$removed = $this->gatewayLock->run($gatewayName, function () use ($gatewayName, $shown, $force): ?array {
+				$current = $this->counts($gatewayName);
+				// What the admin saw must still be true when the purge runs.
+				if (!$force && $current !== $shown) {
+					return null;
+				}
+				return [$this->gatewayPurgeService->purge($gatewayName), $current[1]];
+			});
+		} catch (GatewayBusyException) {
+			$output->writeln('<error>Another change to this gateway is running. Please try again.</error>');
+			return Command::FAILURE;
 		} catch (\Throwable $e) {
 			$output->writeln("<error>Removing gateway $gatewayName failed: {$e->getMessage()}. Nothing or only part of it was removed; check the log, then run the command again.</error>");
 			return Command::FAILURE;
 		}
-		$output->writeln("Removed gateway $gatewayName. $enabled user(s) lost this second factor, setup data of $others more user(s) was deleted.");
+		if ($removed === null) {
+			$output->writeln('<error>The gateway changed meanwhile, nothing was removed. Run the command again.</error>');
+			return Command::FAILURE;
+		}
+		$this->gatewayPurgeService->syncAfterPurge($gatewayName);
+		$output->writeln("Removed gateway $gatewayName. {$removed[0]} user(s) lost this second factor, setup data of {$removed[1]} more user(s) was deleted.");
 		return Command::SUCCESS;
+	}
+
+	/** @return array{int, int, int} users who use the gateway, other users with its data, its instances */
+	private function counts(string $gatewayName): array {
+		return [
+			count($this->gatewayPurgeService->getEnabledUserIds($gatewayName)),
+			count($this->gatewayPurgeService->getOtherUserIdsWithData($gatewayName)),
+			$this->gatewayInstanceRegistry->countInstances($gatewayName),
+		];
 	}
 }

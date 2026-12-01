@@ -13,16 +13,22 @@ use OCA\TwoFactorGateway\Command\Remove;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayPurgeService;
+use OCP\IAppConfig;
+use OCP\IConfig;
+use OCP\Lock\ILockingProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Tester\CommandTester;
 
 class RemoveCascadeTest extends TestCase {
 	private GatewayPurgeService&MockObject $purgeService;
 
-	private function makeTester(array $enabledUsers, array $otherUsers = [], int $instances = 0): CommandTester {
+	/** @param int|list<int> $instances counts returned one after the other; the last one repeats */
+	private function makeTester(array $enabledUsers, array $otherUsers = [], int|array $instances = 0): CommandTester {
 		$gateway = $this->createMock(IGateway::class);
 		$gateway->method('getProviderId')->willReturn('signal');
 		$gatewayFactory = $this->createMock(GatewayFactory::class);
@@ -34,9 +40,12 @@ class RemoveCascadeTest extends TestCase {
 		$this->purgeService->method('getOtherUserIdsWithData')->with('signal')->willReturn($otherUsers);
 
 		$registry = $this->createMock(GatewayInstanceRegistry::class);
-		$registry->method('countInstances')->with('signal')->willReturn($instances);
+		$counts = (array)$instances;
+		$registry->method('countInstances')->with('signal')->willReturnCallback(static function () use (&$counts): int {
+			return count($counts) > 1 ? array_shift($counts) : $counts[0];
+		});
 
-		return new CommandTester(new Remove($gatewayFactory, $this->purgeService, $registry));
+		return new CommandTester(new Remove($gatewayFactory, $this->purgeService, $registry, new GatewayLock($this->createMock(ILockingProvider::class), $this->createMock(IAppConfig::class), $this->createMock(IConfig::class), $this->createMock(LoggerInterface::class), 0)));
 	}
 
 	public function testRemovesEmptyGatewayWithoutAsking(): void {
@@ -95,5 +104,14 @@ class RemoveCascadeTest extends TestCase {
 
 		$this->assertSame(Command::FAILURE, $tester->execute(['gateway' => 'signal'], ['interactive' => false]));
 		$this->assertStringContainsString('then run the command again', $tester->getDisplay());
+	}
+
+	public function testAbortsWhenTheGatewayChangedAfterConfirmation(): void {
+		$tester = $this->makeTester([], [], [1, 2]);
+		$tester->setInputs(['y']);
+		$this->purgeService->expects($this->never())->method('purge');
+
+		$this->assertSame(Command::FAILURE, $tester->execute(['gateway' => 'signal']));
+		$this->assertStringContainsString('changed meanwhile', $tester->getDisplay());
 	}
 }

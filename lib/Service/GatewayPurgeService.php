@@ -119,13 +119,17 @@ class GatewayPurgeService {
 			$this->deleteKeysWithPrefix($id . ':');
 		}
 
+		return count($enabledUserIds);
+	}
+
+	/** Call after releasing the gateway lock: the sync may talk to external services. */
+	public function syncAfterPurge(string $gatewayName): void {
 		try {
-			$this->syncService->syncAfterConfigurationChange($gateways[$gatewayName]);
+			$this->syncService->syncAfterConfigurationChange($this->gatewayFactory->get(GatewayInstanceRegistry::gatewayOf($gatewayName)));
 		} catch (\Throwable $e) {
 			// The gateway is gone already; a failed follow-up sync must not report the purge as failed.
 			$this->logger->warning('Sync after removing gateway {gateway} failed', ['gateway' => $gatewayName, 'exception' => $e]);
 		}
-		return count($enabledUserIds);
 	}
 
 	private function deleteKeysWithPrefix(string $prefix): void {

@@ -30,17 +30,21 @@ use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
 use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
 use OCA\TwoFactorGateway\Service\GatewayPurgeService;
 use OCA\TwoFactorGateway\Service\GatewayViewScope;
 use OCP\AppFramework\Http;
 use OCP\IAppConfig;
+use OCP\IConfig;
 use OCP\IGroup;
 use OCP\IGroupManager;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
+use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -63,6 +67,7 @@ class AdminGatewayControllerTest extends TestCase {
 	private GatewayInstanceRegistry&MockObject $gatewayInstanceRegistry;
 	private GatewayPurgeService&MockObject $gatewayPurgeService;
 	private LoggerInterface&MockObject $logger;
+	private ILockingProvider&MockObject $lockingProvider;
 	private int $instanceCount = 2;
 	private ?string $countedGateway = null;
 
@@ -82,6 +87,7 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->gatewayInstanceRegistry = $this->createMock(GatewayInstanceRegistry::class);
 		$this->gatewayPurgeService = $this->createMock(GatewayPurgeService::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->lockingProvider = $this->createMock(ILockingProvider::class);
 		$this->gatewayInstanceRegistry->method('countInstances')->willReturnCallback(function (string $gateway): int {
 			$this->countedGateway = $gateway;
 			return $this->instanceCount;
@@ -118,6 +124,7 @@ class AdminGatewayControllerTest extends TestCase {
 			$this->gatewayPurgeService,
 			$l10n,
 			$this->logger,
+			new GatewayLock($this->lockingProvider, $this->createMock(IAppConfig::class), $this->createMock(IConfig::class), $this->createMock(LoggerInterface::class), 0),
 		);
 	}
 
@@ -317,6 +324,16 @@ class AdminGatewayControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_CREATED, $response->getStatus());
 		$this->assertSame('abc123', $response->getData()['id']);
+	}
+
+	public function testCreateInstanceIsRefusedWith409WhileAnotherChangeRuns(): void {
+		$gateway = $this->makeGatewayMock('telegram');
+		$this->gatewayFactory->method('get')->with('telegram')->willReturn($gateway);
+		$this->lockingProvider->method('acquireLock')
+			->willThrowException(new LockedException('twofactor_gateway/gateway/telegram'));
+		$this->configService->expects($this->never())->method('createInstance');
+
+		$this->assertSame(Http::STATUS_CONFLICT, $this->controller->createInstance('telegram', 'Prod', ['url' => 'https://example.com'])->getStatus());
 	}
 
 	public function testCreateInstanceReturns400ForUnknownGateway(): void {
@@ -678,6 +695,32 @@ class AdminGatewayControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
 		$this->assertTrue($response->getData()['needsPurge']);
+	}
+
+	public function testInstanceDeletedWhileWaitingForTheLockIsReportedAsNotFound(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->instanceCount = 1;
+		$calls = 0;
+		$this->configService->method('getInstance')->willReturnCallback(static function () use (&$calls): array {
+			if (++$calls > 1) {
+				throw new GatewayInstanceNotFoundException('xmpp', 'ghi789');
+			}
+			return ['id' => 'ghi789', 'groupIds' => []];
+		});
+		$this->gatewayPurgeService->expects($this->never())->method('purge');
+
+		$this->assertSame(Http::STATUS_NOT_FOUND, $this->controller->deleteInstance('xmpp', 'ghi789', true)->getStatus());
+	}
+
+	public function testDeleteIsRefusedWhileTheGatewayIsLocked(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->lockingProvider->method('acquireLock')->willThrowException(new LockedException('twofactor_gateway/gateway/xmpp'));
+		$this->configService->expects($this->never())->method('deleteInstance');
+		$this->gatewayPurgeService->expects($this->never())->method('purge');
+
+		$this->assertSame(Http::STATUS_CONFLICT, $this->controller->deleteInstance('xmpp', 'ghi789')->getStatus());
 	}
 
 	public function testDelegatedAdminCannotDeleteTheLastInstance(): void {

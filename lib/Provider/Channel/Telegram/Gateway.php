@@ -22,6 +22,7 @@ use OCA\TwoFactorGateway\Provider\Gateway\IProviderCatalogGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestIdentifierNormalizer;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestResultEnricher;
 use OCA\TwoFactorGateway\Provider\Settings;
+use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCP\IAppConfig;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
@@ -356,23 +357,9 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 
 	/** @return array<string, string>|null */
 	private function resolveDefaultInstanceConfig(): ?array {
-		$registryRaw = $this->appConfig->getValueString(Application::APP_ID, 'instances:telegram', '[]');
-		$registry = json_decode($registryRaw, true);
-		if (!is_array($registry)) {
-			return null;
-		}
-
-		$defaultInstanceId = '';
-		foreach ($registry as $instanceMeta) {
-			if (!is_array($instanceMeta) || !($instanceMeta['default'] ?? false)) {
-				continue;
-			}
-
-			$defaultInstanceId = trim((string)($instanceMeta['id'] ?? ''));
-			if ($defaultInstanceId !== '') {
-				break;
-			}
-		}
+		$defaultInstanceId = GatewayConfigService::defaultInstanceId(
+			$this->appConfig->getValueString(Application::APP_ID, GatewayConfigService::registryKey('telegram'), '[]'),
+		);
 
 		if ($defaultInstanceId === '') {
 			return null;
