@@ -44,10 +44,43 @@ class GatewayLock {
 	 * @throws GatewayBusyException if the lock stays taken while retrying
 	 */
 	public function run(string $gatewayName, callable $callback): mixed {
-		$key = 'twofactor_gateway/gateway/' . GatewayInstanceRegistry::gatewayOf($gatewayName);
+		$key = self::key($gatewayName);
 		$this->acquire($key);
 		try {
 			$this->registryFreshness->refresh($gatewayName);
+			return $callback();
+		} finally {
+			$this->lockingProvider->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
+		}
+	}
+
+	private static function key(string $gatewayName): string {
+		return 'twofactor_gateway/gateway/' . GatewayInstanceRegistry::gatewayOf($gatewayName);
+	}
+
+	/**
+	 * As run(), but an upgrade must not skip its work: if the lock cannot be
+	 * taken (file locking disabled, a stale lock of a killed occ run, a failing
+	 * locking backend) the callback runs unlocked, and a failed freshness
+	 * check does not stop it.
+	 *
+	 * @template T
+	 * @param callable(): T $callback
+	 * @return T
+	 */
+	public function runDuringUpgrade(string $gatewayName, callable $callback): mixed {
+		$key = self::key($gatewayName);
+		try {
+			$this->acquire($key);
+		} catch (\Throwable) {
+			return $callback();
+		}
+		try {
+			try {
+				$this->registryFreshness->refresh($gatewayName);
+			} catch (\Throwable) {
+				// The cache was cleared; the callback reads the stored registry.
+			}
 			return $callback();
 		} finally {
 			$this->lockingProvider->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);

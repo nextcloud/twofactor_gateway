@@ -71,6 +71,19 @@ class GatewayUserDataService {
 		}
 	}
 
+	/**
+	 * Delete the users' stored data of a gateway nobody uses, e.g. unfinished setups.
+	 *
+	 * @return int number of users whose data was deleted
+	 */
+	public function deleteUnusedData(string $gatewayName): int {
+		$users = count($this->userPreferenceColumn($gatewayName, 'userid'));
+		foreach ($this->userPreferenceColumn($gatewayName, 'configkey') as $key) {
+			$this->userConfig->deleteKey(Application::APP_ID, $key);
+		}
+		return $users;
+	}
+
 	private static function providerId(string $gatewayName): string {
 		return 'gateway_' . GatewayInstanceRegistry::gatewayOf($gatewayName);
 	}

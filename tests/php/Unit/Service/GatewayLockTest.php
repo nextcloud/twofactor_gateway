@@ -41,6 +41,30 @@ class GatewayLockTest extends TestCase {
 		$this->lock($lockingProvider, $freshness)->run('GoWhatsApp', static fn () => throw new \RuntimeException('failed'));
 	}
 
+	public function testUpgradeWorkRunsUnlockedWithoutFileLocking(): void {
+		$lockingProvider = $this->createMock(ILockingProvider::class);
+		$lockingProvider->expects($this->never())->method('acquireLock');
+
+		$this->assertSame(42, $this->lock($lockingProvider, null, 0, false)->runDuringUpgrade('signal', static fn (): int => 42));
+	}
+
+	public function testUpgradeWorkRunsUnlockedWhenTheLockStaysTaken(): void {
+		$lockingProvider = $this->createMock(ILockingProvider::class);
+		$lockingProvider->method('acquireLock')->willThrowException(new LockedException('twofactor_gateway/gateway/signal'));
+		$lockingProvider->expects($this->never())->method('releaseLock');
+
+		$this->assertSame(42, $this->lock($lockingProvider)->runDuringUpgrade('signal', static fn (): int => 42));
+	}
+
+	public function testUpgradeWorkRunsWhenTheFreshnessCheckFails(): void {
+		$lockingProvider = $this->createMock(ILockingProvider::class);
+		$lockingProvider->expects($this->once())->method('releaseLock');
+		$freshness = $this->createMock(GatewayRegistryFreshness::class);
+		$freshness->method('refresh')->willThrowException(new GatewayRegistryStaleException('stale'));
+
+		$this->assertSame(42, $this->lock($lockingProvider, $freshness)->runDuringUpgrade('signal', static fn (): int => 42));
+	}
+
 	public function testRetriesUntilTheLockIsFree(): void {
 		$lockingProvider = $this->createMock(ILockingProvider::class);
 		$calls = 0;
