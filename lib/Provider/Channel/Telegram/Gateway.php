@@ -96,6 +96,9 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 		return $catalog;
 	}
 
+	/** Driver chosen in cliConfigure() during this request. */
+	private ?string $cliSelectedDriver = null;
+
 	#[\Override]
 	final public function cliConfigure(InputInterface $input, OutputInterface $output): int {
 		$namespaces = $this->telegramProviderFactory->getFqcnList();
@@ -112,8 +115,17 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 		$name = $helper->ask($input, $output, $choiceQuestion);
 		$selectedIndex = array_search($name, $names);
 
-		$providers[$selectedIndex]->cliConfigure($input, $output);
-		return 0;
+		$selected = $providers[$selectedIndex];
+		$result = $selected->cliConfigure($input, $output);
+		if ($result === 0) {
+			// For this run: occ configure stores the instance from getConfiguration() next.
+			$this->cliSelectedDriver = (string)($selected->getSettings()->id ?? $selected->getSettings()->name);
+			// A set legacy selection still decides elsewhere, so it must name the same driver.
+			if ($this->appConfig->getValueString(Application::APP_ID, 'telegram_provider_name') !== '') {
+				$this->setProvider($this->cliSelectedDriver);
+			}
+		}
+		return $result;
 	}
 
 	#[\Override]
@@ -173,6 +185,11 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 
 	#[\Override]
 	public function getConfiguration(?Settings $settings = null): array {
+		if ($settings === null && $this->cliSelectedDriver !== null) {
+			// Right after cliConfigure(): the values just entered, not those of the default instance.
+			$driverSettings = $this->telegramProviderFactory->get($this->cliSelectedDriver)->getSettings();
+			return [...parent::getConfiguration($driverSettings), 'provider' => $this->cliSelectedDriver];
+		}
 		try {
 			$provider = $this->getProvider();
 			$settings = $provider->getSettings();
@@ -187,7 +204,8 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 				$config = parent::getConfiguration($settings);
 			}
 
-			$config['provider'] = $settings->name;
+			// The id, as the admin settings store it; the factory resolves ids, not names.
+			$config['provider'] = (string)($settings->id ?? $settings->name);
 			return $config;
 		} catch (ConfigurationException|\Throwable $e) {
 			$providers = [];
@@ -305,6 +323,9 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 			if ($runtimeProvider !== '') {
 				$providerName = $runtimeProvider;
 			}
+		}
+		if ($providerName === '' && $runtimeConfig === null && $this->cliSelectedDriver !== null) {
+			$providerName = $this->cliSelectedDriver;
 		}
 
 		if ($providerName !== '') {
