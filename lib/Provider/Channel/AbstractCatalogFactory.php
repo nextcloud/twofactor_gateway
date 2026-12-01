@@ -41,7 +41,8 @@ abstract class AbstractCatalogFactory extends AFactory {
 			/** @var T $instance */
 			$instance = \OCP\Server::get($fqcn);
 			$settings = $instance->getSettings();
-			if ($fqcn === $name || $settings->id === $name) {
+			// The name too: instances created by occ configure before this fix stored it.
+			if ($fqcn === $name || $settings->id === $name || $settings->name === $name) {
 				$instance->setAppConfig(\OCP\Server::get(\OCP\IAppConfig::class));
 				$this->instances[$this->resolveInstanceCacheKey($name, $instance)] = $instance;
 				$this->instancesByFqcn[$fqcn] = $instance;
