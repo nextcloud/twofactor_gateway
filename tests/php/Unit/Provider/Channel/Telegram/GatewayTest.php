@@ -69,6 +69,44 @@ class GatewayTest extends TestCase {
 		$this->assertSame('Telegram Client API', $catalog[1]['name']);
 	}
 
+	public function testConfigurationAfterCliChoiceUsesTheEnteredValuesNotTheDefaultInstance(): void {
+		$client = new TelegramGatewayProviderTestDouble(new Settings(
+			id: 'telegram_client',
+			name: 'Telegram Client API',
+			fields: [new FieldDefinition(field: 'api_id', prompt: 'API ID')],
+		));
+		$this->telegramProviderFactory->method('get')->willReturn($client);
+		// The default instance uses the bot driver (provider=none would do the same).
+		$this->appConfig->method('getValueString')->willReturnCallback(static fn (string $app, string $key, string $default = ''): string => match ($key) {
+			'instances:telegram' => json_encode([['id' => 'a', 'default' => true]]),
+			'telegram:a:provider' => 'telegram_bot',
+			'telegram_client_api_id' => '4711',
+			default => $default,
+		});
+		$gateway = new Gateway($this->appConfig, $this->telegramProviderFactory);
+		$property = new \ReflectionProperty(Gateway::class, 'cliSelectedDriver');
+		$property->setValue($gateway, 'telegram_client');
+
+		$this->assertSame(['api_id' => '4711', 'provider' => 'telegram_client'], $gateway->getConfiguration());
+	}
+
+	public function testConfigurationNamesTheDriverById(): void {
+		$botProvider = new TelegramGatewayProviderTestDouble(new Settings(
+			id: 'telegram_bot',
+			name: 'Telegram Bot',
+			fields: [new FieldDefinition(field: 'token', prompt: 'Token')],
+		));
+		$this->telegramProviderFactory->method('getFqcnList')->willReturn(['Bot']);
+		$this->telegramProviderFactory->method('get')->willReturn($botProvider);
+		$this->appConfig->method('getValueString')->willReturnCallback(
+			static fn (string $app, string $key, string $default = ''): string => $key === 'telegram_provider_name' ? 'telegram_bot' : $default,
+		);
+
+		$config = (new Gateway($this->appConfig, $this->telegramProviderFactory))->getConfiguration();
+
+		$this->assertSame('telegram_bot', $config['provider']);
+	}
+
 	public function testSendUsesRuntimeConfiguredProviderWithoutPersistingGlobalSelection(): void {
 		TelegramGatewayProviderTestDouble::$allSentMessages = [];
 		$botProvider = new TelegramGatewayProviderTestDouble(new Settings(
