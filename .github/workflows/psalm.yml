@@ -46,6 +46,7 @@ jobs:
           ini-values: disable_functions=
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          update: true
 
       - name: Install dependencies
         run: |
