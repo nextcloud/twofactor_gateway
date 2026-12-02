@@ -657,6 +657,12 @@ Select `sipgate` and enter:
 * **Access token** (the token secret)
 * **Web SMS extension** (the `sXXX` extension configured for web SMS in your SipGate account)
 
+## Which gateways users are offered
+
+Users are offered a gateway in the two-factor setup and in their security settings only if it has at least one complete instance: every required field of the gateway or its selected driver has a value. Saving the only instance of a gateway incomplete hides the gateway at once, also for users who already use it; they cannot log in with it until the instance is complete again.
+
+Every app upgrade checks this again, since a new version can add required fields. A gateway without any instance that is configured the old way gets an instance from that configuration. If a gateway users have set up is not configured, the upgrade output names it with the number of users; configure it again, or remove it with `occ twofactorauth:gateway:remove`.
+
 ## Removing a gateway
 
 Removing a gateway deletes everything that belongs to it: its instances, its configuration, and the two-factor data of every user who set it up. Users who use it as their second factor lose it; with enforced two-factor authentication they have to set up another factor at their next login.
