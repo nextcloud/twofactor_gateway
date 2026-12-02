@@ -25,6 +25,11 @@
 	<dependencies>
 		<nextcloud min-version="33" max-version="33"/>
 	</dependencies>
+	<repair-steps>
+		<post-migration>
+			<step>OCA\TwoFactorGateway\Migration\TelegramDriverIds</step>
+		</post-migration>
+	</repair-steps>
 	<commands>
 		<command>OCA\TwoFactorGateway\Command\Configure</command>
 		<command>OCA\TwoFactorGateway\Command\Status</command>
