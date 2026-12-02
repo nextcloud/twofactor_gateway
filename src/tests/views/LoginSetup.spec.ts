@@ -178,7 +178,7 @@ describe.each([
 			step === 'start' ? { identifier } : { verificationCode: identifier },
 		)
 		expect(wrapper.text()).toContain(message)
-		expect(wrapper.get('input[type="text"]').exists()).toBe(true)
+		expect(wrapper.find('input[type="text"]').exists()).toBe(true)
 		wrapper.unmount()
 	})
 })
