@@ -11,15 +11,23 @@ namespace OCA\TwoFactorGateway\Tests\Unit\Controller;
 
 use OCA\TwoFactorGateway\Controller\SettingsController;
 use OCA\TwoFactorGateway\Exception\VerificationException;
+use OCA\TwoFactorGateway\Provider\Factory as ProviderFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\State;
+use OCA\TwoFactorGateway\Service\GatewayDispatchService;
 use OCA\TwoFactorGateway\Service\GatewayRuntimeAvailabilityService;
 use OCA\TwoFactorGateway\Service\SetupService;
+use OCA\TwoFactorGateway\Service\StateStorage;
 use OCP\AppFramework\Http;
+use OCP\Authentication\TwoFactorAuth\IRegistry;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
+use OCP\Security\ISecureRandom;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class SettingsControllerTest extends TestCase {
 	private function makeController(SetupService $setup, ?GatewayRuntimeAvailabilityService $availability = null): SettingsController {
@@ -32,6 +40,76 @@ class SettingsControllerTest extends TestCase {
 			$this->createMock(GatewayFactory::class),
 			$availability ?? $this->createMock(GatewayRuntimeAvailabilityService::class),
 		);
+	}
+
+	private function makeSetupWithRealProviderFactory(StateStorage $storage): SetupService {
+		$dispatch = $this->createMock(GatewayDispatchService::class);
+		$dispatch->expects($this->never())->method('sendForUser');
+		$registry = $this->createMock(IRegistry::class);
+		$registry->expects($this->never())->method('enableProviderFor');
+		$registry->expects($this->never())->method('disableProviderFor');
+		$l10n = $this->createStub(IL10N::class);
+		$l10n->method('t')->willReturnArgument(0);
+
+		return new SetupService(
+			$storage,
+			new GatewayFactory(),
+			new ProviderFactory(),
+			$this->createStub(ISecureRandom::class),
+			$registry,
+			$l10n,
+			$dispatch,
+			$this->createStub(LoggerInterface::class),
+		);
+	}
+
+	public static function invalidGatewayRequests(): array {
+		return [
+			'unknown gateway: state' => ['nope', 'getVerificationState', []],
+			'unknown gateway: start' => ['nope', 'startVerification', ['0123456789']],
+			'unknown gateway: finish' => ['nope', 'finishVerification', ['123456']],
+			'unknown gateway: revoke' => ['nope', 'revokeVerification', []],
+			'catalog driver: state' => ['gowhatsapp', 'getVerificationState', []],
+			'catalog driver: start' => ['gowhatsapp', 'startVerification', ['0123456789']],
+			'catalog driver: finish' => ['gowhatsapp', 'finishVerification', ['123456']],
+			'catalog driver: revoke' => ['gowhatsapp', 'revokeVerification', []],
+		];
+	}
+
+	#[DataProvider('invalidGatewayRequests')]
+	public function testInvalidGatewayRequestsDoNotDispatchOrModifyState(string $gateway, string $method, array $arguments): void {
+		$storage = $this->createMock(StateStorage::class);
+		$storage->method('get')->willReturn(State::disabled($this->createStub(IUser::class), $gateway));
+		$storage->expects($this->never())->method('persist');
+		$availability = $this->createMock(GatewayRuntimeAvailabilityService::class);
+		$availability->expects($this->never())->method('isAvailableForUser');
+
+		$response = $this->makeController($this->makeSetupWithRealProviderFactory($storage), $availability)->$method($gateway, ...$arguments);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame(['message' => 'Invalid gateway'], $response->getData());
+	}
+
+	public static function validGatewayAvailability(): array {
+		return [
+			'available' => [true, Http::STATUS_OK],
+			'unavailable' => [false, Http::STATUS_SERVICE_UNAVAILABLE],
+		];
+	}
+
+	#[DataProvider('validGatewayAvailability')]
+	public function testKnownGatewayRespectsAvailability(bool $available, int $status): void {
+		$state = State::disabled($this->createStub(IUser::class), 'signal');
+		$storage = $this->createMock(StateStorage::class);
+		$storage->expects($this->exactly($available ? 1 : 0))->method('get')->willReturn($state);
+		$storage->expects($this->never())->method('persist');
+		$availability = $this->createMock(GatewayRuntimeAvailabilityService::class);
+		$availability->expects($this->once())->method('isAvailableForUser')->with($this->anything(), 'signal')->willReturn($available);
+
+		$response = $this->makeController($this->makeSetupWithRealProviderFactory($storage), $availability)->getVerificationState('signal');
+
+		$this->assertSame($status, $response->getStatus());
+		$this->assertSame($available ? $state->jsonSerialize() : [], $response->getData());
 	}
 
 	public function testRevokeVerificationReportsVerificationErrorsAs400(): void {
