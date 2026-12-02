@@ -14,6 +14,7 @@ use OCA\TwoFactorGateway\Exception\IdentifierMissingException;
 use OCA\TwoFactorGateway\Exception\InvalidProviderException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Exception\VerificationException;
+use OCA\TwoFactorGateway\Provider\AProvider;
 use OCA\TwoFactorGateway\Provider\Factory as ProviderFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\State;
@@ -21,6 +22,7 @@ use OCP\Authentication\TwoFactorAuth\IRegistry;
 use OCP\IL10N;
 use OCP\IUser;
 use OCP\Security\ISecureRandom;
+use Psr\Log\LoggerInterface;
 
 class SetupService {
 	public function __construct(
@@ -31,6 +33,7 @@ class SetupService {
 		private IRegistry $providerRegistry,
 		private IL10N $l10n,
 		private GatewayDispatchService $gatewayDispatchService,
+		private LoggerInterface $logger,
 	) {
 	}
 
@@ -57,6 +60,10 @@ class SetupService {
 	 * @throws VerificationException
 	 */
 	public function startSetup(IUser $user, string $gatewayName, string $identifier): State {
+		// Also rejects catalog driver ids (e.g. gowhatsapp): the gateway factory
+		// resolves them, but they have no provider, so finishing would fail after
+		// the code was sent.
+		$this->resolveProvider($gatewayName);
 		$verificationNumber = $this->random->generate(6, ISecureRandom::CHAR_DIGITS);
 		$gateway = $this->gatewayFactory->get($gatewayName);
 		try {
@@ -81,6 +88,7 @@ class SetupService {
 	}
 
 	public function finishSetup(IUser $user, string $gatewayName, string $token): State {
+		$provider = $this->resolveProvider($gatewayName);
 		$state = $this->stateStorage->get($user, $gatewayName);
 		if (is_null($state->getVerificationCode())) {
 			throw new VerificationException($this->l10n->t('no verification code set'));
@@ -90,11 +98,6 @@ class SetupService {
 			throw new VerificationException($this->l10n->t('verification token mismatch'));
 		}
 
-		try {
-			$provider = $this->providerFactory->get($gatewayName);
-		} catch (InvalidProviderException) {
-			throw new VerificationException('Invalid provider');
-		}
 		$this->providerRegistry->enableProviderFor($provider, $user);
 
 		try {
@@ -106,12 +109,31 @@ class SetupService {
 		}
 	}
 
-	public function disable(IUser $user, string $gatewayName): State {
+	/**
+	 * Check that the name belongs to a gateway with a two-factor provider.
+	 *
+	 * @throws VerificationException
+	 */
+	public function assertGatewayExists(string $gatewayName): void {
+		$this->resolveProvider($gatewayName);
+	}
+
+	/**
+	 * @throws VerificationException
+	 */
+	private function resolveProvider(string $gatewayName): AProvider {
 		try {
-			$provider = $this->providerFactory->get($gatewayName);
-		} catch (InvalidProviderException) {
-			throw new VerificationException('Invalid provider');
+			/** @var AProvider */
+			return $this->providerFactory->get($gatewayName);
+		} catch (\InvalidArgumentException|InvalidProviderException $e) {
+			// Warning, not debug: the same exceptions come from a provider that fails to build.
+			$this->logger->warning('No two-factor provider for gateway {gateway}', ['gateway' => $gatewayName, 'exception' => $e]);
+			throw new VerificationException($this->l10n->t('Invalid gateway'));
 		}
+	}
+
+	public function disable(IUser $user, string $gatewayName): State {
+		$provider = $this->resolveProvider($gatewayName);
 		$this->providerRegistry->enableProviderFor($provider, $user);
 		$this->providerRegistry->disableProviderFor($provider, $user);
 
