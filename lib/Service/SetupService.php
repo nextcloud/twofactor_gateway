@@ -88,6 +88,7 @@ class SetupService {
 	}
 
 	public function finishSetup(IUser $user, string $gatewayName, string $token): State {
+		$provider = $this->resolveProvider($gatewayName);
 		$state = $this->stateStorage->get($user, $gatewayName);
 		if (is_null($state->getVerificationCode())) {
 			throw new VerificationException($this->l10n->t('no verification code set'));
@@ -97,7 +98,6 @@ class SetupService {
 			throw new VerificationException($this->l10n->t('verification token mismatch'));
 		}
 
-		$provider = $this->resolveProvider($gatewayName);
 		$this->providerRegistry->enableProviderFor($provider, $user);
 
 		try {

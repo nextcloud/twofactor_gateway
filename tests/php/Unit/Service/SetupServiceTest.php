@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
-use Exception;
 use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Exception\InvalidProviderException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
@@ -111,8 +110,9 @@ class SetupServiceTest extends TestCase {
 	}
 
 	public function testFinishSetupNoVerificationNumberSet() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$user = $this->createMock(IUser::class);
-		$state = State::disabled($user, 'sms');
+		$state = State::disabled($user, 'telegram');
 		$this->stateStorage->expects($this->once())
 			->method('get')
 			->willReturn($state);
@@ -120,12 +120,14 @@ class SetupServiceTest extends TestCase {
 			->method('persist');
 		$this->registry->expects($this->never())
 			->method('enableProviderFor');
-		$this->expectException(Exception::class);
+		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage($this->l10n->t('no verification code set'));
 
 		$this->setupService->finishSetup($user, 'telegram', '123456');
 	}
 
 	public function testFinishSetupWithWrongVerificationNumber() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$user = $this->createMock(IUser::class);
 		$user->method('getUID')->willReturn('user123');
 		$state = State::verifying($user, 'telegram', '0123456789', '654321');
@@ -137,6 +139,7 @@ class SetupServiceTest extends TestCase {
 		$this->registry->expects($this->never())
 			->method('enableProviderFor');
 		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage($this->l10n->t('verification token mismatch'));
 
 		$this->setupService->finishSetup($user, 'telegram', '123456');
 	}
@@ -172,7 +175,8 @@ class SetupServiceTest extends TestCase {
 
 	public function testFinishSetupWithUnknownGatewayIsAVerificationError(): void {
 		$user = $this->createMock(IUser::class);
-		$this->stateStorage->method('get')->willReturn(State::verifying($user, 'nope', '0123456789', '123456'));
+		$this->stateStorage->expects($this->never())->method('get');
+		$this->stateStorage->expects($this->never())->method('persist');
 		$this->providerFactory->method('get')->willThrowException(new \InvalidArgumentException('Invalid type <nope>'));
 		$this->registry->expects($this->never())->method('enableProviderFor');
 
