@@ -118,6 +118,17 @@ class GatewayTest extends TestCase {
 		$gateway->send('+55 (11) 99999-9999', 'codigo 123', ['source' => 'test']);
 	}
 
+	public function testConfigurationIsTheSelectedDriversOwn(): void {
+		// cliConfigure() writes the driver's keys (gowhatsapp_*), so occ configure must read those.
+		$this->goWhatsAppGateway->method('getSettings')->willReturn(new Settings(name: 'GoWhatsApp', id: 'gowhatsapp', fields: []));
+		$this->goWhatsAppGateway->method('getConfiguration')->willReturn(['base_url' => 'http://gowa', 'phone' => '491']);
+
+		$this->assertSame(
+			['base_url' => 'http://gowa', 'phone' => '491', 'provider' => 'gowhatsapp'],
+			$this->newGateway()->getConfiguration(),
+		);
+	}
+
 	public function testCliConfigureDelegatesToGoWhatsAppGateway(): void {
 		$input = $this->createMock(InputInterface::class);
 		$output = $this->createMock(OutputInterface::class);
