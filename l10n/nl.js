@@ -33,6 +33,7 @@ OC.L10N.register(
     "Phone number" : "Telefoonnummer",
     "Back" : "Terug",
     "Continue" : "Doorgaan",
+    "e.g. {templateName}" : "bv. {templateName}",
     "Language:" : "Taal:",
     "Status:" : "Status:",
     "Category:" : "Categorie:",

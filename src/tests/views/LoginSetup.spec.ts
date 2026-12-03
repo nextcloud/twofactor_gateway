@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
+import GatewaySettings from '../../views/GatewaySettings.vue'
 import LoginSetup from '../../views/LoginSetup.vue'
 
 Object.defineProperty(window, 'matchMedia', {
@@ -60,7 +61,7 @@ vi.mock('@nextcloud/vue/components/NcTextField', () => ({
 	default: defineComponent({
 		props: ['modelValue', 'error', 'helperText'],
 		emits: ['update:modelValue'],
-		template: '<input type="text" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)">',
+		template: '<div><input type="text" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)"><span v-if="error">{{ helperText }}</span></div>',
 	}),
 }))
 
@@ -120,23 +121,6 @@ describe('LoginSetup', () => {
 		expect(vm.phoneNumber).toBe('+33 6 ** ** ** 12')
 	})
 
-	it('surfaces a verification error when the confirm call fails', async () => {
-		const axios = (await import('@nextcloud/axios')).default
-		vi.mocked(axios.get).mockResolvedValueOnce({ data: { state: 2, phoneNumber: '+33' } })
-		vi.mocked(axios.post).mockRejectedValueOnce({ response: { data: { ocs: { data: { message: 'Wrong code' } } } } })
-
-		const wrapper = mount(LoginSetup, { props: makeProps() })
-		await flushPromises()
-
-		const vm = wrapper.vm as unknown as { confirmationCode: string; confirm: () => Promise<void>; state: number; verificationError: string }
-		vm.confirmationCode = '000000'
-		await vm.confirm()
-		await flushPromises()
-
-		expect(vm.state).toBe(1)
-		expect(vm.verificationError).toBe('Wrong code')
-	})
-
 	it('submits the redirect form after a successful confirmation', async () => {
 		const axios = (await import('@nextcloud/axios')).default
 		vi.mocked(axios.get).mockResolvedValueOnce({ data: { state: 2, phoneNumber: '+33' } })
@@ -159,5 +143,42 @@ describe('LoginSetup', () => {
 
 		expect(vm.state).toBe(3)
 		expect(submit).toHaveBeenCalledTimes(1)
+	})
+})
+
+describe.each([
+	{ name: 'LoginSetup', view: LoginSetup },
+	{ name: 'GatewaySettings', view: GatewaySettings },
+])('$name verification errors', ({ name, view }) => {
+	it.each([
+		{ step: 'start', state: 0, message: 'Invalid gateway', button: 'Verify', identifier: '0123456789' },
+		{ step: 'finish', state: 2, message: 'Wrong code', button: 'Confirm', identifier: '000000' },
+	])('displays the server error when $step fails', async ({ step, state, message, button, identifier }) => {
+		const axios = (await import('@nextcloud/axios')).default
+		vi.mocked(axios.get).mockResolvedValueOnce({ data: { state, phoneNumber: state === 2 ? '+33' : null } })
+		vi.mocked(axios.post).mockRejectedValueOnce({ response: { data: { message } } })
+
+		const wrapper = mount(view, { props: makeProps() })
+		await flushPromises()
+		if (name === 'GatewaySettings' && state === 0) {
+			await wrapper.get('button').trigger('click')
+		}
+
+		await wrapper.get('input[type="text"]').setValue(identifier)
+		if (name === 'LoginSetup') {
+			await wrapper.get('.login-setup-step form').trigger('submit')
+		} else {
+			expect(wrapper.get('button').text()).toContain(button)
+			await wrapper.get('button').trigger('click')
+		}
+		await flushPromises()
+
+		expect(axios.post).toHaveBeenLastCalledWith(
+			'/apps/twofactor_gateway/settings/signal/verification/' + step,
+			step === 'start' ? { identifier } : { verificationCode: identifier },
+		)
+		expect(wrapper.text()).toContain(message)
+		expect(wrapper.find('input[type="text"]').exists()).toBe(true)
+		wrapper.unmount()
 	})
 })

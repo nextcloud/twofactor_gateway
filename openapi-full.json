@@ -2493,7 +2493,7 @@
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found or invalid gateway",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2511,7 +2511,7 @@
                         }
                     },
                     "503": {
-                        "description": "Gateway wasn't configured yed",
+                        "description": "Gateway wasn't configured yet",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2563,13 +2563,13 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object"
+                                    "$ref": "#/components/schemas/State"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found, invalid gateway or verification failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2665,7 +2665,7 @@
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found, invalid gateway or verification failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2752,7 +2752,7 @@
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found, invalid gateway or verification failed",
                         "content": {
                             "application/json": {
                                 "schema": {
