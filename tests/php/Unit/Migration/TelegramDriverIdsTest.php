@@ -28,9 +28,11 @@ class TelegramDriverIdsTest extends TestCase {
 		$factory->method('get')->willReturnMap([['Bot', $bot], ['Client', $client]]);
 
 		$store = [
-			'instances:telegram' => json_encode([['id' => 'a'], ['id' => 'b'], 'broken']),
+			'instances:telegram' => json_encode([['id' => 'a'], ['id' => 'b'], ['id' => 'c'], ['id' => 'a'], 'broken']),
 			'telegram:a:provider' => 'Telegram Bot',
 			'telegram:b:provider' => 'telegram_client',
+			'telegram:c:provider' => 'unknown-driver',
+			'telegram:a:token' => 'synthetic-token',
 			'telegram_provider_name' => 'Telegram Client API',
 		];
 		$appConfig = $this->createMock(IAppConfig::class);
@@ -42,10 +44,18 @@ class TelegramDriverIdsTest extends TestCase {
 			return true;
 		});
 
-		(new TelegramDriverIds($appConfig, $factory))->run($this->createMock(IOutput::class));
+		$step = new TelegramDriverIds($appConfig, $factory);
+		$output = $this->createMock(IOutput::class);
+		$output->expects($this->once())->method('info')->with('Stored 2 Telegram driver selection(s) by id');
+		$step->run($output);
 
 		$this->assertSame('telegram_bot', $store['telegram:a:provider']);
 		$this->assertSame('telegram_client', $store['telegram:b:provider']);
 		$this->assertSame('telegram_client', $store['telegram_provider_name']);
+		$this->assertSame('unknown-driver', $store['telegram:c:provider']);
+		$this->assertSame('synthetic-token', $store['telegram:a:token']);
+		$afterMigration = $store;
+		$step->run($output);
+		$this->assertSame($afterMigration, $store);
 	}
 }
