@@ -317,7 +317,7 @@ export default defineComponent({
 					}
 				} else {
 					updated = await this.gatewayAdminApi.createInstance(payload.gatewayId, payload.label, payload.config)
-					this.instances = [...this.instances.map((i) => ({ ...i, isLastInstance: false })), updated]
+					this.instances = [...this.instances.map((i) => (i.isLastInstance === undefined ? i : { ...i, isLastInstance: false })), updated]
 				}
 				this.showModal = false
 				/**
