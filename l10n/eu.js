@@ -32,6 +32,7 @@ OC.L10N.register(
     "Phone number" : "Telefono zenbakia",
     "Back" : "Itzuli",
     "Continue" : "Jarraitu",
+    "e.g. {templateName}" : "adib. {templateName}",
     "Language:" : "Hizkuntza:",
     "Status:" : "Egoera:",
     "Category:" : "Kategoria:",
