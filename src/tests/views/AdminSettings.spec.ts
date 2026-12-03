@@ -6,6 +6,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import { createGatewayAdminApi, gatewayAdminApiKey, type GatewayAdminApi, type GatewayInfo } from '@lib/twofactor-gateway'
 import { GatewayAdminSettings as AdminSettings } from '@lib/twofactor-gateway/components/adminSettings'
+import { GatewaySection } from '@lib/twofactor-gateway/components/gatewaySection'
 
 const GatewayInstanceCardStub = vi.hoisted(() => ({
 	name: 'GatewayInstanceCard',
@@ -679,5 +680,42 @@ describe('AdminSettings', () => {
 
 		expect(api.updateInstance).toHaveBeenCalledWith('telegram', 't1', 'Telegram', {}, [], 2)
 		expect(api.updateInstance).toHaveBeenCalledWith('signal', 's1', 'Signal', {}, [], 1)
+	})
+})
+
+describe('GatewaySection', () => {
+	it('preserves unknown last-instance status after delegated create and delete', async () => {
+		const first = makeInstance({ id: 's1', label: 'First' })
+		const added = makeInstance({ id: 's2', label: 'Second' })
+		const api = createGatewayAdminApiMock({
+			createInstance: vi.fn().mockResolvedValue(added),
+		})
+		const wrapper = mount(GatewaySection, {
+			props: {
+				gateway: { id: 'signal', name: 'Signal', instructions: '', allowMarkdown: false, fields: [], instances: [first] },
+			},
+			global: { provide: { [gatewayAdminApiKey as symbol]: api } },
+		})
+
+		wrapper.getComponent({ name: 'GatewayInstanceModal' }).vm.$emit('saved', {
+			gatewayId: 'signal', instanceId: '', label: 'Second', config: {},
+		})
+		await flushPromises()
+		const cards = wrapper.findAllComponents({ name: 'GatewayInstanceCard' })
+		expect(cards).toHaveLength(2)
+		expect(cards[0].props('instance').isLastInstance).toBeUndefined()
+
+		cards[1].vm.$emit('delete', 's2')
+		await wrapper.vm.$nextTick()
+		await wrapper.findAll('.nc-dialog button')[1].trigger('click')
+		await flushPromises()
+		expect(api.deleteInstance).toHaveBeenCalledWith('signal', 's2', false)
+		const remaining = wrapper.getComponent({ name: 'GatewayInstanceCard' })
+		expect(remaining.props('instance').isLastInstance).toBeUndefined()
+
+		remaining.vm.$emit('delete', 's1')
+		await wrapper.vm.$nextTick()
+		expect(wrapper.get('.nc-dialog .message').text()).not.toContain('lose it as a second factor')
+		wrapper.unmount()
 	})
 })
