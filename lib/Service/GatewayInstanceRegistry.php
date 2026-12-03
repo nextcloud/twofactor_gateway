@@ -35,11 +35,21 @@ class GatewayInstanceRegistry {
 	/**
 	 * Decode a stored instance registry. Anything but a JSON array is empty.
 	 *
-	 * @return list<array<string, mixed>>
+	 * @return list<array{id: string, ...}>
 	 */
 	public static function decodeRegistry(string $raw): array {
 		$data = json_decode($raw, true);
-		return is_array($data) ? array_values($data) : [];
+		if (!is_array($data) || !array_is_list($data)) {
+			return [];
+		}
+		$entries = [];
+		foreach ($data as $entry) {
+			if (is_array($entry) && is_string($entry['id'] ?? null) && trim($entry['id']) !== '') {
+				/** @var array{id: string, ...} $entry */
+				$entries[$entry['id']] ??= $entry;
+			}
+		}
+		return array_values($entries);
 	}
 
 	/** The gateway a catalog driver belongs to; other ids are returned unchanged. */
@@ -65,11 +75,19 @@ class GatewayInstanceRegistry {
 
 	/** Instances of the gateway and its catalog drivers. */
 	public function countInstances(string $gatewayName): int {
-		$count = 0;
+		return count($this->getInstanceIds($gatewayName));
+	}
+
+	/** @return list<string> Qualified instance identifiers, in stable order */
+	public function getInstanceIds(string $gatewayName): array {
+		$ids = [];
 		foreach (self::registryIds($gatewayName) as $id) {
 			$registry = $this->appConfig->getValueString(Application::APP_ID, GatewayConfigService::registryKey($id), '[]');
-			$count += count(self::decodeRegistry($registry));
+			foreach (self::decodeRegistry($registry) as $entry) {
+				$ids[] = $id . ':' . $entry['id'];
+			}
 		}
-		return $count;
+		sort($ids, SORT_STRING);
+		return $ids;
 	}
 }

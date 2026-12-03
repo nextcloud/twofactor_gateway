@@ -10,166 +10,128 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Service;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\Exception\ConfigurationException;
+use OCA\TwoFactorGateway\Exception\GatewayChangedException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeException;
 use OCA\TwoFactorGateway\Provider\Factory as ProviderFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
+use OCP\AppFramework\QueryException;
 use OCP\Authentication\TwoFactorAuth\IProvider;
-use OCP\Authentication\TwoFactorAuth\IRegistry;
-use OCP\Config\IUserConfig;
-use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\DB\Exception as DBException;
+use OCP\Exceptions\AppConfigException;
 use OCP\IAppConfig;
-use OCP\IDBConnection;
-use OCP\IUserManager;
 use Psr\Log\LoggerInterface;
 
-/**
- * Empties a gateway: its instances, its primary configuration and the
- * two-factor data of every user who set it up. Nothing of the gateway is
- * left behind, so it is no longer offered and no user keeps a second factor
- * that cannot be loaded.
- *
- * Settings an admin tuned outside the gateway's fields (e.g. GoWhatsApp
- * health thresholds) and runtime state are kept; everything that is a
- * field of the gateway or a driver is removed by remove().
- */
+/** Removes user data before configuration, leaving unrelated settings untouched. */
 class GatewayPurgeService {
 	public function __construct(
 		private GatewayFactory $gatewayFactory,
 		private ProviderFactory $providerFactory,
-		private GatewayConfigService $configService,
-		private GatewayConfigurationSyncService $syncService,
-		private IRegistry $registry,
-		private IUserManager $userManager,
-		private IUserConfig $userConfig,
+		private GatewayUserDataService $userData,
+		private GatewayInstanceRegistry $instanceRegistry,
 		private IAppConfig $appConfig,
-		private IDBConnection $db,
+		private GatewayConfigurationSyncService $syncService,
 		private LoggerInterface $logger,
 	) {
 	}
 
-	/**
-	 * Users who use the gateway as a second factor.
-	 *
-	 * @return list<string>
-	 */
-	public function getEnabledUserIds(string $gatewayName): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->selectDistinct('uid')
-			->from('twofactor_providers')
-			->where($qb->expr()->eq('provider_id', $qb->createNamedParameter(self::providerId($gatewayName))))
-			->andWhere($qb->expr()->eq('enabled', $qb->createNamedParameter(1, IQueryBuilder::PARAM_INT)));
-		return self::sorted($qb->executeQuery()->fetchFirstColumn());
+	/** @throws GatewayPurgeException */
+	public function inspect(string $gatewayName): GatewayPurgeImpact {
+		try {
+			$enabled = $this->userData->getEnabledUserIds($gatewayName);
+			return new GatewayPurgeImpact(
+				$enabled,
+				$this->userData->getOtherUserIdsWithData($gatewayName, $enabled),
+				$this->instanceRegistry->getInstanceIds($gatewayName),
+			);
+		} catch (DBException|AppConfigException $e) {
+			throw $this->failure($gatewayName, 'inspect', $e);
+		}
 	}
 
 	/**
-	 * Users with stored gateway data who do not use it as a second factor,
-	 * e.g. an unfinished setup.
+	 * Resolve all providers before deleting anything. User data is removed first
+	 * so a later configuration failure does not leave users on a dead gateway.
 	 *
-	 * @return list<string>
+	 * @throws GatewayChangedException if the confirmed impact changed
+	 * @throws GatewayPurgeException
 	 */
-	public function getOtherUserIdsWithData(string $gatewayName): array {
-		return array_values(array_diff(self::sorted($this->userPreferenceColumn($gatewayName, 'userid')), $this->getEnabledUserIds($gatewayName)));
-	}
-
-	/**
-	 * Everything is resolved before anything is deleted, so a gateway or
-	 * provider that cannot be loaded leaves the data untouched.
-	 *
-	 * @return int number of users who lost this second factor
-	 */
-	public function purge(string $gatewayName): int {
+	public function purge(string $gatewayName, ?GatewayPurgeImpact $expected = null): GatewayPurgeImpact {
 		$gatewayName = GatewayInstanceRegistry::gatewayOf($gatewayName);
-		$gateways = [];
-		foreach (GatewayInstanceRegistry::registryIds($gatewayName) as $id) {
-			$gateways[$id] = $this->gatewayFactory->get($id);
+		[$provider, $gateways] = $this->resolve($gatewayName);
+		$impact = $this->inspect($gatewayName);
+		if ($expected !== null && !$expected->matches($impact)) {
+			throw new GatewayChangedException('The gateway changed meanwhile, nothing was removed. Run the command again.');
 		}
-		$provider = $this->providerFactory->get($gatewayName);
-		$enabledUserIds = $this->getEnabledUserIds($gatewayName);
-		$userKeys = $this->userPreferenceColumn($gatewayName, 'configkey');
-
-		// Users first: if a later step fails, a configured gateway without users
-		// is left, never users on a dead gateway.
-		// Disabling per user lets core notify listeners (activity, audit log);
-		// cleanUp() catches rows of users that no longer exist.
-		if ($provider instanceof IProvider) {
-			foreach ($enabledUserIds as $uid) {
-				$user = $this->userManager->get($uid);
-				if ($user !== null) {
-					$this->registry->disableProviderFor($provider, $user);
-				}
-			}
-		}
-		$this->registry->cleanUp(self::providerId($gatewayName));
-		$this->deleteUserKeys($userKeys);
-
-		foreach ($gateways as $id => $gateway) {
-			if (!$gateway instanceof IGateway) {
-				continue;
-			}
-			foreach ($this->configService->listInstances($gateway) as $instance) {
-				$this->configService->deleteInstance($gateway, $instance['id']);
-			}
-			$gateway->remove();
-			$this->appConfig->deleteKey(Application::APP_ID, GatewayConfigService::registryKey($id));
-			// Driver selection of SMS and Telegram is no field of the gateway; a stale
-			// one would make a reconfigured gateway ignore its instances.
-			$this->appConfig->deleteKey(Application::APP_ID, $id . '_provider_name');
-			// Instance field values (`<id>:<instance>:<field>`), also those of earlier
-			// drivers after a switch (e.g. SMS) and of instances missing from the registry.
-			$this->deleteKeysWithPrefix($id . ':');
+		try {
+			$this->userData->remove($gatewayName, $provider, $impact->enabledUsers);
+		} catch (DBException|\InvalidArgumentException $e) {
+			throw $this->failure($gatewayName, 'user data', $e);
 		}
 
 		try {
-			$this->syncService->syncAfterConfigurationChange($gateways[$gatewayName]);
-		} catch (\Throwable $e) {
-			// The gateway is gone already; a failed follow-up sync must not report the purge as failed.
-			$this->logger->warning('Sync after removing gateway {gateway} failed', ['gateway' => $gatewayName, 'exception' => $e]);
+			foreach ($gateways as $id => $gateway) {
+				$this->removeConfiguration($id, $gateway);
+			}
+		} catch (DBException|AppConfigException|ConfigurationException $e) {
+			throw $this->failure($gatewayName, 'configuration', $e);
 		}
-		return count($enabledUserIds);
+		return $impact;
 	}
 
-	private function deleteKeysWithPrefix(string $prefix): void {
+	/** Follow-up synchronization is independent of the purge result. */
+	public function syncAfterPurge(string $gatewayName): void {
+		try {
+			$gateway = $this->gatewayFactory->get(GatewayInstanceRegistry::gatewayOf($gatewayName));
+		} catch (\InvalidArgumentException|QueryException $e) {
+			$this->logger->warning('Unable to resolve gateway {gateway} for synchronization after removal', ['gateway' => $gatewayName, 'exception' => $e]);
+			return;
+		}
+		$this->syncService->syncAfterConfigurationChange($gateway);
+	}
+
+	/** @return array{IProvider, array<string, IGateway>} */
+	private function resolve(string $gatewayName): array {
+		try {
+			$gateways = [];
+			foreach (GatewayInstanceRegistry::registryIds($gatewayName) as $id) {
+				$gateway = $this->gatewayFactory->get($id);
+				if (!$gateway instanceof IGateway) {
+					throw new ConfigurationException("Invalid gateway $id");
+				}
+				$gateways[$id] = $gateway;
+			}
+			$provider = $this->providerFactory->get($gatewayName);
+			if (!$provider instanceof IProvider) {
+				throw new ConfigurationException("Invalid provider $gatewayName");
+			}
+			return [$provider, $gateways];
+		} catch (\InvalidArgumentException|QueryException|ConfigurationException $e) {
+			throw $this->failure($gatewayName, 'resolution', $e);
+		}
+	}
+
+	private function removeConfiguration(string $id, IGateway $gateway): void {
+		$gateway->remove();
+		$this->appConfig->deleteKey(Application::APP_ID, GatewayConfigService::registryKey($id));
+		$this->appConfig->deleteKey(Application::APP_ID, $id . '_provider_name');
+		// Includes obsolete and orphaned instance fields without repeatedly
+		// rewriting the registry or reading secret values during deletion.
 		foreach ($this->appConfig->getKeys(Application::APP_ID) as $key) {
-			if (str_starts_with($key, $prefix)) {
+			if (str_starts_with($key, $id . ':')) {
 				$this->appConfig->deleteKey(Application::APP_ID, $key);
 			}
 		}
 	}
 
-	/** @param list<string> $keys */
-	private function deleteUserKeys(array $keys): void {
-		foreach ($keys as $key) {
-			$this->userConfig->deleteKey(Application::APP_ID, $key);
-		}
-	}
-
-	private static function providerId(string $gatewayName): string {
-		return 'gateway_' . GatewayInstanceRegistry::gatewayOf($gatewayName);
-	}
-
-	/**
-	 * @param list<mixed> $ids
-	 * @return list<string>
-	 */
-	private static function sorted(array $ids): array {
-		$ids = array_map('strval', $ids);
-		sort($ids);
-		return $ids;
-	}
-
-	/**
-	 * A column of the gateway's rows in the users' app config (StateStorage keys).
-	 *
-	 * @param 'userid'|'configkey' $column
-	 * @return list<string>
-	 */
-	private function userPreferenceColumn(string $gatewayName, string $column): array {
-		$qb = $this->db->getQueryBuilder();
-		$qb->selectDistinct($column)
-			->from('preferences')
-			->where($qb->expr()->eq('appid', $qb->createNamedParameter(Application::APP_ID)))
-			->andWhere($qb->expr()->like('configkey', $qb->createNamedParameter(
-				$this->db->escapeLikeParameter(StateStorage::keyPrefix(GatewayInstanceRegistry::gatewayOf($gatewayName))) . '%')));
-		return array_map('strval', $qb->executeQuery()->fetchFirstColumn());
+	private function failure(string $gatewayName, string $stage, \Exception $cause): GatewayPurgeException {
+		$exception = new GatewayPurgeException($gatewayName, $stage, $cause);
+		$this->logger->error('Removing gateway {gateway} failed during {stage}', [
+			'gateway' => $gatewayName,
+			'stage' => $stage,
+			'exception' => $exception,
+		]);
+		return $exception;
 	}
 }

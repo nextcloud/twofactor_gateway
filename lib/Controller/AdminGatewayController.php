@@ -11,7 +11,10 @@ namespace OCA\TwoFactorGateway\Controller;
 
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
+use OCA\TwoFactorGateway\Exception\GatewayLastInstancePermissionDeniedException;
 use OCA\TwoFactorGateway\Exception\GatewayPermissionDeniedException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeConfirmationRequiredException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -25,10 +28,9 @@ use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
-use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
-use OCA\TwoFactorGateway\Service\GatewayPurgeService;
+use OCA\TwoFactorGateway\Service\GatewayRemovalService;
 use OCA\TwoFactorGateway\Service\GatewayViewScope;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
@@ -40,7 +42,6 @@ use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
-use Psr\Log\LoggerInterface;
 
 /** @psalm-import-type TwoFactorGatewayAdminScreen from \OCA\TwoFactorGateway\ResponseDefinitions */
 class AdminGatewayController extends OCSController {
@@ -56,10 +57,8 @@ class AdminGatewayController extends OCSController {
 		private GatewayPermissionService $gatewayPermissionService,
 		private GatewayInteractiveSetupSessionService $gatewayInteractiveSetupSessionService,
 		private IUserSession $userSession,
-		private GatewayInstanceRegistry $gatewayInstanceRegistry,
-		private GatewayPurgeService $gatewayPurgeService,
+		private GatewayRemovalService $gatewayRemovalService,
 		private IL10N $l10n,
-		private LoggerInterface $logger,
 	) {
 		parent::__construct('twofactor_gateway', $request);
 	}
@@ -156,7 +155,7 @@ class AdminGatewayController extends OCSController {
 		}
 
 		$instance = $this->configService->createInstance($gw, $label, $config, $groupIds, $priority, $actor?->getUID());
-		$this->syncSessionMonitorSafely($gw);
+		$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gw);
 		return new DataResponse(
 			$this->gatewayCatalogService->createInstanceView($actor, $gw, $instance),
 			Http::STATUS_CREATED,
@@ -232,7 +231,7 @@ class AdminGatewayController extends OCSController {
 			$this->gatewayPermissionService->assertCanCreateInstanceForGroups($actor, $groupIds);
 			$this->assertCanWriteConfigurationFields($actor, $gw, $config);
 			$record = $this->configService->updateInstance($gw, $instanceId, $label, $config, $groupIds, $priority);
-			$this->syncSessionMonitorSafely($gw);
+			$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gw);
 			return new DataResponse($this->gatewayCatalogService->createInstanceView($actor, $gw, $record));
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
@@ -273,33 +272,17 @@ class AdminGatewayController extends OCSController {
 		}
 
 		try {
-			$instance = $this->configService->getInstance($gw, $instanceId);
-			$this->gatewayPermissionService->assertCanDeleteInstance($actor, $instance);
-			// The last instance takes the gateway's remaining configuration and
-			// its users' two-factor data with it, so nothing is left orphaned.
-			// That affects all users, so only full admins may do it.
-			$gatewayName = GatewayInstanceRegistry::gatewayOf($gateway);
-			if ($this->gatewayInstanceRegistry->countInstances($gatewayName) > 1) {
-				$this->configService->deleteInstance($gw, $instanceId);
-				$this->syncSessionMonitorSafely($gw);
-				return new DataResponse([]);
-			}
-			if ($this->gatewayPermissionService->resolveViewScope($actor) !== GatewayViewScope::ADMIN) {
-				return new DataResponse(['message' => $this->l10n->t('Only administrators can delete the last instance of a gateway, because it removes the gateway for all users.')], Http::STATUS_FORBIDDEN);
-			}
-			if (!$purge) {
-				return new DataResponse([
-					'message' => $this->l10n->t('This is the last instance of the gateway. Deleting it removes the gateway for all users who set it up.'),
-					'needsPurge' => true,
-				], Http::STATUS_CONFLICT);
-			}
-			try {
-				$this->gatewayPurgeService->purge($gatewayName);
-			} catch (\Throwable $e) {
-				$this->logger->error('Removing gateway {gateway} failed', ['gateway' => $gatewayName, 'exception' => $e]);
-				return new DataResponse(['message' => $this->l10n->t('Removing the gateway failed. Nothing or only part of it was removed; check the log, then run "occ twofactorauth:gateway:remove %s".', [$gatewayName])], Http::STATUS_INTERNAL_SERVER_ERROR);
-			}
+			$this->gatewayRemovalService->deleteInstance($actor, $gw, $instanceId, $purge);
 			return new DataResponse([]);
+		} catch (GatewayLastInstancePermissionDeniedException) {
+			return new DataResponse(['message' => $this->l10n->t('Only administrators can delete the last instance of a gateway, because it removes the gateway for all users.')], Http::STATUS_FORBIDDEN);
+		} catch (GatewayPurgeConfirmationRequiredException) {
+			return new DataResponse([
+				'message' => $this->l10n->t('This is the last instance of the gateway. Deleting it removes the gateway for all users who set it up.'),
+				'needsPurge' => true,
+			], Http::STATUS_CONFLICT);
+		} catch (GatewayPurgeException $e) {
+			return new DataResponse(['message' => $this->l10n->t('Removing the gateway failed. Nothing or only part of it was removed; check the log, then run "occ twofactorauth:gateway:remove %s".', [$e->gateway])], Http::STATUS_INTERNAL_SERVER_ERROR);
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
 		} catch (GatewayPermissionDeniedException $e) {
@@ -338,20 +321,12 @@ class AdminGatewayController extends OCSController {
 			$instance = $this->configService->getInstance($gw, $instanceId);
 			$this->gatewayPermissionService->assertCanManageRouting($actor, $instance);
 			$this->configService->setDefaultInstance($gw, $instanceId);
-			$this->syncSessionMonitorSafely($gw);
+			$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gw);
 			return new DataResponse([]);
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		}
-	}
-
-	private function syncSessionMonitorSafely(IGateway $gateway): void {
-		try {
-			$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gateway);
-		} catch (\Throwable) {
-			// Sync failures must not break admin CRUD/test operations.
 		}
 	}
 

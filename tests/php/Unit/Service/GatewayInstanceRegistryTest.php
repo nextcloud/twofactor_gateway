@@ -40,6 +40,17 @@ class GatewayInstanceRegistryTest extends AppTestCase {
 		$this->assertSame([], GatewayInstanceRegistry::decodeRegistry('"text"'));
 	}
 
+	public function testMalformedAndDuplicateEntriesDoNotCountAsAdditionalInstances(): void {
+		$service = $this->makeService([
+			'instances:signal' => '[{"id":"a"},{"id":"a"},null,"broken",{"id":[]},{"id":""},{}]',
+			'instances:xmpp' => '{"not-a-list":{"id":"x"}}',
+		]);
+
+		$this->assertSame(['signal:a'], $service->getInstanceIds('signal'));
+		$this->assertSame(1, $service->countInstances('signal'));
+		$this->assertSame(0, $service->countInstances('xmpp'));
+	}
+
 	public function testLeftoverStateKeysAreNoInstances(): void {
 		$service = $this->makeService([
 			'sms_provider_name' => 'sms77io',
