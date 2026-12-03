@@ -77,7 +77,6 @@ class Configure extends Command {
 
 		try {
 			$result = $gateway->cliConfigure($input, $output);
-			$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gateway);
 		} catch (InvalidProviderException $e) {
 			$output->writeln("<error>Invalid gateway $gatewayName</error>");
 			return 1;
@@ -87,7 +86,7 @@ class Configure extends Command {
 			return $result;
 		}
 
-		$config = $gateway->getConfiguration();
+		$config = $gateway->getCliConfiguration();
 		if ($existingDefaultId !== null) {
 			$existingDefault = $this->configService->getInstance($gateway, $existingDefaultId);
 			$this->configService->updateInstance(
@@ -99,10 +98,11 @@ class Configure extends Command {
 				$existingDefault['priority'],
 			);
 			$this->configService->setDefaultInstance($gateway, $existingDefaultId);
-			return Command::SUCCESS;
+		} else {
+			$this->configService->createInstance($gateway, 'Default', $config);
 		}
 
-		$this->configService->createInstance($gateway, 'Default', $config);
+		$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gateway);
 
 		return Command::SUCCESS;
 	}
