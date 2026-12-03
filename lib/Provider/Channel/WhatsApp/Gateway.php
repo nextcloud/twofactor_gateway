@@ -61,6 +61,25 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IPro
 		);
 	}
 
+	/**
+	 * The primary configuration lives in the selected driver's keys (e.g.
+	 * gowhatsapp_*), which its cliConfigure() writes; the gateway's own keys
+	 * hold none of it.
+	 */
+	#[\Override]
+	public function getConfiguration(?Settings $settings = null): array {
+		if ($settings !== null || is_array($this->runtimeConfig)) {
+			return parent::getConfiguration($settings);
+		}
+		try {
+			$driver = $this->getProvider();
+		} catch (ConfigurationException) {
+			return parent::getConfiguration();
+		}
+		$driverId = (string)($driver->getSettings()->id ?? $driver->getProviderId());
+		return [...$driver->getConfiguration(), $this->getProviderSelectorField()->field => $driverId];
+	}
+
 	#[\Override]
 	public function send(string $identifier, string $message, array $extra = []): void {
 		$this->getProvider()->send($identifier, $message, $extra);
