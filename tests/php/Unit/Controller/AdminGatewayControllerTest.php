@@ -1033,6 +1033,16 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
 		$this->assertSame('Session denied', $response->getData()['message']);
 	}
+
+	public function testBusyGatewayRejectsCreateBeforeWriting(): void {
+		$this->gatewayBusy = true;
+		$gateway = $this->makeGatewayMock('signal');
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+		$this->configService->expects($this->never())->method('createInstance');
+		$this->gatewayConfigurationSyncService->expects($this->never())->method('syncAfterConfigurationChange');
+		$response = $this->controller->createInstance('signal', 'Busy');
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+	}
 }
 
 class RuntimeConfigAwareGatewayTestDouble extends \OCA\TwoFactorGateway\Provider\Gateway\AGateway {
@@ -1056,14 +1066,5 @@ class RuntimeConfigAwareGatewayTestDouble extends \OCA\TwoFactorGateway\Provider
 	#[\Override]
 	public function cliConfigure(InputInterface $input, OutputInterface $output): int {
 		return 0;
-	}
-	public function testBusyGatewayRejectsCreateBeforeWriting(): void {
-		$this->gatewayBusy = true;
-		$gateway = $this->makeGatewayMock('signal');
-		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
-		$this->configService->expects($this->never())->method('createInstance');
-		$this->gatewayConfigurationSyncService->expects($this->never())->method('syncAfterConfigurationChange');
-		$response = $this->controller->createInstance('signal', 'Busy');
-		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
 	}
 }
