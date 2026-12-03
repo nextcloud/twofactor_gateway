@@ -119,9 +119,9 @@
 			:name="t('twofactor_gateway', 'Delete instance')"
 			:open="showDeleteDialog"
 			:message="deleteConfirmMessage"
-			@update:open="showDeleteDialog = $event">
+			@update:open="showDeleteDialog = deleting || $event">
 			<template #actions>
-				<NcButton @click="showDeleteDialog = false">
+				<NcButton :disabled="deleting" @click="showDeleteDialog = false">
 					{{ t('twofactor_gateway', 'Cancel') }}
 				</NcButton>
 				<NcButton v-if="!deleteError" variant="error" :disabled="deleting" @click="doDelete">
@@ -600,7 +600,7 @@ export default defineComponent({
 		},
 
 		confirmDelete(item: FlatInstanceEntry) {
-			if (!this.effectiveAllowedActions.canDeleteInstances) {
+			if (this.deleting || !this.effectiveAllowedActions.canDeleteInstances) {
 				return
 			}
 
@@ -612,7 +612,7 @@ export default defineComponent({
 		},
 
 		async doDelete() {
-			if (!this.effectiveAllowedActions.canDeleteInstances || !this.pendingDelete) {
+			if (this.deleting || !this.effectiveAllowedActions.canDeleteInstances || !this.pendingDelete) {
 				return
 			}
 			this.deleting = true
