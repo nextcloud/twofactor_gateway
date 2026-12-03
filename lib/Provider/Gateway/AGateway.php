@@ -68,6 +68,16 @@ abstract class AGateway implements IGateway {
 		return $config;
 	}
 
+	/**
+	 * Read the values collected by cliConfigure() for the instance being saved.
+	 * Catalog gateways may need a different source from their active configuration.
+	 *
+	 * @return array<string, string>
+	 */
+	public function getCliConfiguration(): array {
+		return $this->getConfiguration();
+	}
+
 	#[\Override]
 	public function getSettings(): Settings {
 		if ($this->settings !== null) {
