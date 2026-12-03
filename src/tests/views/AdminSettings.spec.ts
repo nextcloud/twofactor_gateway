@@ -9,8 +9,9 @@ import { GatewayAdminSettings as AdminSettings } from '@lib/twofactor-gateway/co
 
 const GatewayInstanceCardStub = vi.hoisted(() => ({
 	name: 'GatewayInstanceCard',
+	emits: ['delete'],
 	props: ['instance', 'providerName', 'groupNames', 'showRoutingAction', 'showEditAction', 'showDeleteAction', 'showTestAction', 'showSetDefaultAction'],
-	template: '<div class="gateway-instance-card" :data-provider="providerName" :data-routing="showRoutingAction" :data-edit="showEditAction" :data-delete="showDeleteAction" :data-test="showTestAction" :data-default="showSetDefaultAction">{{ instance.label }}</div>',
+	template: '<div class="gateway-instance-card" :data-provider="providerName" :data-routing="showRoutingAction" :data-edit="showEditAction" :data-delete="showDeleteAction" :data-test="showTestAction" :data-default="showSetDefaultAction">{{ instance.label }}<button v-if="showDeleteAction" class="delete-instance" @click="$emit(\'delete\', instance.id)" /></div>',
 }))
 
 const GatewayInstanceModalStub = vi.hoisted(() => ({
@@ -548,6 +549,67 @@ describe('AdminSettings', () => {
 		await flushPromises()
 
 		expect(wrapper.find('.gateway-instance-card').attributes('data-routing')).toBe('true')
+	})
+
+	it('requires a second confirmation if an instance became the last one', async () => {
+		const gateway = {
+			id: 'signal',
+			name: 'Signal',
+			instructions: '',
+			allowMarkdown: false,
+			fields: [],
+			instances: [makeInstance({ id: 's1', isLastInstance: false })],
+		}
+		const api = createGatewayAdminApiMock()
+		vi.mocked(api.listGateways).mockResolvedValue([gateway])
+		vi.mocked(api.deleteInstance).mockRejectedValueOnce({
+			response: { status: 409, data: { ocs: { data: { needsPurge: true } } } },
+		})
+		const wrapper = mountAdminSettings(api)
+		await flushPromises()
+
+		await wrapper.get('.delete-instance').trigger('click')
+		expect(wrapper.get('.nc-dialog .message').text()).not.toContain('lose it as a second factor')
+		await wrapper.findAll('.nc-dialog button')[1].trigger('click')
+		await flushPromises()
+
+		expect(api.deleteInstance).toHaveBeenCalledTimes(1)
+		expect(api.deleteInstance).toHaveBeenNthCalledWith(1, 'signal', 's1', false)
+		expect(wrapper.get('.nc-dialog .message').text()).toContain('lose it as a second factor')
+		await wrapper.findAll('.nc-dialog button')[1].trigger('click')
+		await flushPromises()
+
+		expect(api.deleteInstance).toHaveBeenNthCalledWith(2, 'signal', 's1', true)
+		expect(wrapper.find('.nc-dialog').exists()).toBe(false)
+		wrapper.unmount()
+	})
+
+	it('does not let another instance replace an in-flight deletion', async () => {
+		const api = createGatewayAdminApiMock()
+		vi.mocked(api.listGateways).mockResolvedValue([{
+			id: 'signal',
+			name: 'Signal',
+			instructions: '',
+			allowMarkdown: false,
+			fields: [],
+			instances: [makeInstance({ id: 's1', label: 'First' }), makeInstance({ id: 's2', label: 'Second' })],
+		}])
+		let rejectDelete: (reason: unknown) => void = () => {}
+		vi.mocked(api.deleteInstance).mockReturnValueOnce(new Promise<void>((_resolve, reject) => { rejectDelete = reject }))
+		const wrapper = mountAdminSettings(api)
+		await flushPromises()
+
+		await wrapper.findAll('.delete-instance')[0].trigger('click')
+		await wrapper.findAll('.nc-dialog button')[1].trigger('click')
+		await wrapper.findAll('.delete-instance')[1].trigger('click')
+		expect(wrapper.get('.nc-dialog .message').text()).toContain('First')
+		expect(wrapper.findAll('.nc-dialog button')[0].attributes('disabled')).toBeDefined()
+
+		rejectDelete({ response: { status: 409, data: { ocs: { data: { needsPurge: true } } } } })
+		await flushPromises()
+		expect(wrapper.get('.nc-dialog .message').text()).toContain('First')
+		expect(api.deleteInstance).toHaveBeenCalledTimes(1)
+		wrapper.unmount()
 	})
 
 	it('updates priorities when instances are reordered via drag and drop', async () => {

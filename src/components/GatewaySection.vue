@@ -75,9 +75,9 @@
 			:name="t('twofactor_gateway', 'Delete instance')"
 			:open="showDeleteDialog"
 			:message="deleteConfirmMessage"
-			@update:open="showDeleteDialog = $event">
+			@update:open="showDeleteDialog = deleting || $event">
 			<template #actions>
-				<NcButton @click="showDeleteDialog = false">
+				<NcButton :disabled="deleting" @click="showDeleteDialog = false">
 					{{ t('twofactor_gateway', 'Cancel') }}
 				</NcButton>
 				<NcButton
@@ -334,6 +334,9 @@ export default defineComponent({
 		// ── delete ────────────────────────────────────────────────────────────
 
 		confirmDelete(instanceId: string) {
+			if (this.deleting) {
+				return
+			}
 			this.deletingInstanceId = instanceId
 			this.deleteError = ''
 			// The warning in the dialog is the confirmation for the last instance.
@@ -342,6 +345,9 @@ export default defineComponent({
 		},
 
 		async doDelete() {
+			if (this.deleting || !this.deletingInstanceId) {
+				return
+			}
 			this.deleting = true
 			this.deleteError = ''
 			try {

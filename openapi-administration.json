@@ -608,7 +608,7 @@
                         }
                     },
                     "409": {
-                        "description": "Another change to this gateway is running",
+                        "description": "Another change to this gateway is running, or configuration writes are unavailable",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1079,7 +1079,7 @@
                         }
                     },
                     "409": {
-                        "description": "Another change to this gateway is running",
+                        "description": "Another change to this gateway is running, or configuration writes are unavailable",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1358,7 +1358,7 @@
                         }
                     },
                     "409": {
-                        "description": "Another change to this gateway is running, or deleting the last instance needs purge=true",
+                        "description": "Another change to this gateway is running, configuration writes are unavailable, or deleting the last instance needs purge=true",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1593,7 +1593,7 @@
                         }
                     },
                     "409": {
-                        "description": "Another change to this gateway is running",
+                        "description": "Another change to this gateway is running, or configuration writes are unavailable",
                         "content": {
                             "application/json": {
                                 "schema": {

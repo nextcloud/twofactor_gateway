@@ -247,7 +247,7 @@ class GatewayConfigService {
 	 * service reads it: the first one marked default, else the first one.
 	 */
 	public static function defaultInstanceId(string $rawRegistry): string {
-		foreach (self::normalizeRegistryDefaults(self::validEntries(GatewayInstanceRegistry::decodeRegistry($rawRegistry))) as $meta) {
+		foreach (self::normalizeRegistryDefaults(GatewayInstanceRegistry::decodeRegistry($rawRegistry)) as $meta) {
 			if ($meta['default']) {
 				return trim((string)($meta['id'] ?? ''));
 			}
@@ -265,22 +265,11 @@ class GatewayConfigService {
 	private function loadRegistry(string $gatewayId): array {
 		$raw = $this->appConfig->getValueString(Application::APP_ID, $this->registryKey($gatewayId), '[]');
 		/** @var list<array{id: string, label: string, default: bool, createdAt: string, createdByUserId?: ?string}> */
-		$result = self::validEntries(GatewayInstanceRegistry::decodeRegistry($raw));
+		$result = GatewayInstanceRegistry::decodeRegistry($raw);
 		// Normalised in memory only: readers (login routing, admin list) run
 		// without the gateway lock and must not write. Writers save it normalised.
 		$normalized = self::normalizeRegistryDefaults($result);
 		return $normalized;
-	}
-
-	/**
-	 * Drops malformed entries (not an array, no id), e.g. edited by hand.
-	 *
-	 * @param list<mixed> $entries
-	 * @return list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}>
-	 */
-	private static function validEntries(array $entries): array {
-		/** @var list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}> */
-		return array_values(array_filter($entries, static fn (mixed $meta): bool => is_array($meta) && trim((string)($meta['id'] ?? '')) !== ''));
 	}
 
 	/**

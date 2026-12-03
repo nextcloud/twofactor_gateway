@@ -12,9 +12,13 @@ namespace OCA\TwoFactorGateway\Controller;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
+use OCA\TwoFactorGateway\Exception\GatewayLastInstancePermissionDeniedException;
+use OCA\TwoFactorGateway\Exception\GatewayLockUnavailableException;
 use OCA\TwoFactorGateway\Exception\GatewayPermissionDeniedException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeConfirmationRequiredException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeException;
+use OCA\TwoFactorGateway\Exception\GatewayRegistryStaleException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
-use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IInteractiveSetupGateway;
@@ -24,14 +28,11 @@ use OCA\TwoFactorGateway\Provider\Gateway\ITestResultEnricher;
 use OCA\TwoFactorGateway\Service\GatewayAdminScreenService;
 use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
-use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
-use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
+use OCA\TwoFactorGateway\Service\GatewayInstanceMutationService;
 use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
-use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
-use OCA\TwoFactorGateway\Service\GatewayPurgeService;
-use OCA\TwoFactorGateway\Service\GatewayViewScope;
+use OCA\TwoFactorGateway\Service\GatewayRemovalService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\AuthorizedAdminSetting;
@@ -42,7 +43,6 @@ use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
-use Psr\Log\LoggerInterface;
 
 /** @psalm-import-type TwoFactorGatewayAdminScreen from \OCA\TwoFactorGateway\ResponseDefinitions */
 class AdminGatewayController extends OCSController {
@@ -52,17 +52,14 @@ class AdminGatewayController extends OCSController {
 		private GatewayCatalogService $gatewayCatalogService,
 		private GatewayConfigService $configService,
 		private GatewayFactory $gatewayFactory,
-		private GatewayConfigurationSyncService $gatewayConfigurationSyncService,
+		private GatewayInstanceMutationService $gatewayInstanceMutationService,
 		private GatewayFieldSanitizer $gatewayFieldSanitizer,
 		private IGroupManager $groupManager,
 		private GatewayPermissionService $gatewayPermissionService,
 		private GatewayInteractiveSetupSessionService $gatewayInteractiveSetupSessionService,
 		private IUserSession $userSession,
-		private GatewayInstanceRegistry $gatewayInstanceRegistry,
-		private GatewayPurgeService $gatewayPurgeService,
+		private GatewayRemovalService $gatewayRemovalService,
 		private IL10N $l10n,
-		private LoggerInterface $logger,
-		private GatewayLock $gatewayLock,
 	) {
 		parent::__construct('twofactor_gateway', $request);
 	}
@@ -139,7 +136,7 @@ class AdminGatewayController extends OCSController {
 	 * 201: Created
 	 * 400: Unknown gateway
 	 * 403: Permission denied for requested group scope
-	 * 409: Another change to this gateway is running
+	 * 409: Another change to this gateway is running, or configuration writes are unavailable
 	 */
 	#[AuthorizedAdminSetting(\OCA\TwoFactorGateway\Settings\AdminSettings::class)]
 	#[ApiRoute(verb: 'POST', url: '/admin/gateways/{gateway}/instances')]
@@ -153,21 +150,12 @@ class AdminGatewayController extends OCSController {
 		}
 
 		try {
-			$this->gatewayPermissionService->assertCanCreateInstanceForGroups($actor, $groupIds);
-			$this->assertCanWriteConfigurationFields($actor, $gw, $config);
+			$instance = $this->gatewayInstanceMutationService->createInstance($actor, $gw, $label, $config, $groupIds, $priority);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+		} catch (GatewayBusyException $e) {
+			return $this->busyResponse($e);
 		}
-
-		try {
-			$instance = $this->gatewayLock->run(
-				$gw->getProviderId(),
-				fn (): array => $this->configService->createInstance($gw, $label, $config, $groupIds, $priority, $actor?->getUID()),
-			);
-		} catch (GatewayBusyException) {
-			return $this->busyResponse();
-		}
-		$this->syncSessionMonitorSafely($gw);
 		return new DataResponse(
 			$this->gatewayCatalogService->createInstanceView($actor, $gw, $instance),
 			Http::STATUS_CREATED,
@@ -225,7 +213,7 @@ class AdminGatewayController extends OCSController {
 	 * 404: Instance not found
 	 * 400: Unknown gateway
 	 * 403: Permission denied for this instance or target group scope
-	 * 409: Another change to this gateway is running
+	 * 409: Another change to this gateway is running, or configuration writes are unavailable
 	 */
 	#[AuthorizedAdminSetting(\OCA\TwoFactorGateway\Settings\AdminSettings::class)]
 	#[ApiRoute(verb: 'PUT', url: '/admin/gateways/{gateway}/instances/{instanceId}')]
@@ -239,21 +227,14 @@ class AdminGatewayController extends OCSController {
 		}
 
 		try {
-			$this->gatewayPermissionService->assertCanCreateInstanceForGroups($actor, $groupIds);
-			$this->assertCanWriteConfigurationFields($actor, $gw, $config);
-			$record = $this->gatewayLock->run($gw->getProviderId(), function () use ($actor, $gw, $instanceId, $label, $config, $groupIds, $priority): array {
-				// Re-read under the lock: another request may have changed or deleted it.
-				$this->gatewayPermissionService->assertCanEditInstance($actor, $this->configService->getInstance($gw, $instanceId));
-				return $this->configService->updateInstance($gw, $instanceId, $label, $config, $groupIds, $priority);
-			});
-			$this->syncSessionMonitorSafely($gw);
+			$record = $this->gatewayInstanceMutationService->updateInstance($actor, $gw, $instanceId, $label, $config, $groupIds, $priority);
 			return new DataResponse($this->gatewayCatalogService->createInstanceView($actor, $gw, $record));
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (GatewayBusyException) {
-			return $this->busyResponse();
+		} catch (GatewayBusyException $e) {
+			return $this->busyResponse($e);
 		}
 	}
 
@@ -275,7 +256,7 @@ class AdminGatewayController extends OCSController {
 	 * 400: Unknown gateway
 	 * 403: Permission denied for this instance, or only full admins may delete the last instance
 	 * 500: Removing the gateway failed
-	 * 409: Another change to this gateway is running, or deleting the last instance needs purge=true
+	 * 409: Another change to this gateway is running, configuration writes are unavailable, or deleting the last instance needs purge=true
 	 */
 	#[AuthorizedAdminSetting(\OCA\TwoFactorGateway\Settings\AdminSettings::class)]
 	#[ApiRoute(verb: 'DELETE', url: '/admin/gateways/{gateway}/instances/{instanceId}')]
@@ -289,54 +270,23 @@ class AdminGatewayController extends OCSController {
 		}
 
 		try {
-			$instance = $this->configService->getInstance($gw, $instanceId);
-			$this->gatewayPermissionService->assertCanDeleteInstance($actor, $instance);
-			// The last instance takes the gateway's remaining configuration and
-			// its users' two-factor data with it, so nothing is left orphaned.
-			// That affects all users, so only full admins may do it.
-			$gatewayName = GatewayInstanceRegistry::gatewayOf($gateway);
-			$deletedOne = false;
-			$purged = false;
-			$response = $this->gatewayLock->run($gatewayName, function () use ($actor, $gw, $instanceId, $gatewayName, $purge, &$deletedOne, &$purged): DataResponse {
-				// Re-read under the lock: another request may have changed or deleted it.
-				$this->gatewayPermissionService->assertCanDeleteInstance($actor, $this->configService->getInstance($gw, $instanceId));
-				if ($this->gatewayInstanceRegistry->countInstances($gatewayName) > 1) {
-					$this->configService->deleteInstance($gw, $instanceId);
-					$deletedOne = true;
-					return new DataResponse([]);
-				}
-				if ($this->gatewayPermissionService->resolveViewScope($actor) !== GatewayViewScope::ADMIN) {
-					return new DataResponse(['message' => $this->l10n->t('Only administrators can delete the last instance of a gateway, because it removes the gateway for all users.')], Http::STATUS_FORBIDDEN);
-				}
-				if (!$purge) {
-					return new DataResponse([
-						'message' => $this->l10n->t('This is the last instance of the gateway. Deleting it removes the gateway for all users who set it up.'),
-						'needsPurge' => true,
-					], Http::STATUS_CONFLICT);
-				}
-				try {
-					$this->gatewayPurgeService->purge($gatewayName);
-					$purged = true;
-				} catch (\Throwable $e) {
-					$this->logger->error('Removing gateway {gateway} failed', ['gateway' => $gatewayName, 'exception' => $e]);
-					return new DataResponse(['message' => $this->l10n->t('Removing the gateway failed. Nothing or only part of it was removed; check the log, then run "occ twofactorauth:gateway:remove %s".', [$gatewayName])], Http::STATUS_INTERNAL_SERVER_ERROR);
-				}
-				return new DataResponse([]);
-			});
-			// Outside the lock: the sync may talk to external services.
-			if ($deletedOne) {
-				$this->syncSessionMonitorSafely($gw);
-			}
-			if ($purged) {
-				$this->gatewayPurgeService->syncAfterPurge($gatewayName);
-			}
-			return $response;
-		} catch (GatewayBusyException) {
-			return $this->busyResponse();
+			$this->gatewayRemovalService->deleteInstance($actor, $gw, $instanceId, $purge);
+			return new DataResponse([]);
+		} catch (GatewayLastInstancePermissionDeniedException) {
+			return new DataResponse(['message' => $this->l10n->t('Only administrators can delete the last instance of a gateway, because it removes the gateway for all users.')], Http::STATUS_FORBIDDEN);
+		} catch (GatewayPurgeConfirmationRequiredException) {
+			return new DataResponse([
+				'message' => $this->l10n->t('This is the last instance of the gateway. Deleting it removes the gateway for all users who set it up.'),
+				'needsPurge' => true,
+			], Http::STATUS_CONFLICT);
+		} catch (GatewayPurgeException $e) {
+			return new DataResponse(['message' => $this->l10n->t('Removing the gateway failed. Nothing or only part of it was removed; check the log, then run "occ twofactorauth:gateway:remove %s".', [$e->gateway])], Http::STATUS_INTERNAL_SERVER_ERROR);
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
+		} catch (GatewayBusyException $e) {
+			return $this->busyResponse($e);
 		}
 	}
 
@@ -355,7 +305,7 @@ class AdminGatewayController extends OCSController {
 	 * 404: Instance not found
 	 * 400: Unknown gateway
 	 * 403: Permission denied for routing changes
-	 * 409: Another change to this gateway is running
+	 * 409: Another change to this gateway is running, or configuration writes are unavailable
 	 */
 	#[AuthorizedAdminSetting(\OCA\TwoFactorGateway\Settings\AdminSettings::class)]
 	#[ApiRoute(verb: 'POST', url: '/admin/gateways/{gateway}/instances/{instanceId}/default')]
@@ -369,26 +319,14 @@ class AdminGatewayController extends OCSController {
 		}
 
 		try {
-			$this->gatewayLock->run($gw->getProviderId(), function () use ($actor, $gw, $instanceId): void {
-				$this->gatewayPermissionService->assertCanManageRouting($actor, $this->configService->getInstance($gw, $instanceId));
-				$this->configService->setDefaultInstance($gw, $instanceId);
-			});
-			$this->syncSessionMonitorSafely($gw);
+			$this->gatewayInstanceMutationService->setDefaultInstance($actor, $gw, $instanceId);
 			return new DataResponse([]);
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
-		} catch (GatewayBusyException) {
-			return $this->busyResponse();
-		}
-	}
-
-	private function syncSessionMonitorSafely(IGateway $gateway): void {
-		try {
-			$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gateway);
-		} catch (\Throwable) {
-			// Sync failures must not break admin CRUD/test operations.
+		} catch (GatewayBusyException $e) {
+			return $this->busyResponse($e);
 		}
 	}
 
@@ -503,7 +441,7 @@ class AdminGatewayController extends OCSController {
 		}
 
 		try {
-			$this->assertCanWriteConfigurationFields($this->currentActor(), $gw, $input);
+			$this->gatewayFieldSanitizer->assertCanWriteConfigurationFields($gw->getSettings()->fields, $this->gatewayPermissionService->resolveViewScope($this->currentActor()), $input);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
 		}
@@ -762,49 +700,13 @@ class AdminGatewayController extends OCSController {
 		return $user instanceof IUser ? $user : null;
 	}
 
-	/**
-	 * @param array<string, string> $config
-	 * @throws GatewayPermissionDeniedException
-	 */
-	private function assertCanWriteConfigurationFields(?IUser $actor, IGateway $gateway, array $config): void {
-		$scope = $this->gatewayPermissionService->resolveViewScope($actor);
-		if ($scope === GatewayViewScope::ADMIN || $config === []) {
-			return;
-		}
-
-		$knownFieldNames = [];
-		foreach ($gateway->getSettings()->fields as $field) {
-			if ($field instanceof FieldDefinition) {
-				$knownFieldNames[$field->field] = true;
-			}
-		}
-
-		$writableFieldNames = [];
-		foreach ($this->gatewayFieldSanitizer->filterFields($gateway->getSettings()->fields, $scope) as $field) {
-			$writableFieldNames[$field->field] = true;
-		}
-
-		$disallowedFields = [];
-		foreach (array_keys($config) as $fieldName) {
-			if (!isset($knownFieldNames[$fieldName]) || isset($writableFieldNames[$fieldName])) {
-				continue;
-			}
-
-			$disallowedFields[] = $fieldName;
-		}
-
-		if ($disallowedFields === []) {
-			return;
-		}
-
-		sort($disallowedFields);
-		throw new GatewayPermissionDeniedException(
-			'You are not allowed to modify the following fields: ' . implode(', ', $disallowedFields),
-		);
-	}
-
 	/** @return DataResponse<Http::STATUS_CONFLICT, array{message: string}, array{}> */
-	private function busyResponse(): DataResponse {
-		return new DataResponse(['message' => $this->l10n->t('Another change to this gateway is running. Please try again.')], Http::STATUS_CONFLICT);
+	private function busyResponse(GatewayBusyException $e): DataResponse {
+		$message = match (true) {
+			$e instanceof GatewayLockUnavailableException => $this->l10n->t('File locking must be enabled to change gateways.'),
+			$e instanceof GatewayRegistryStaleException => $this->l10n->t('The gateway configuration changed. Please try again.'),
+			default => $this->l10n->t('Another change to this gateway is running. Please try again.'),
+		};
+		return new DataResponse(['message' => $message], Http::STATUS_CONFLICT);
 	}
 }
