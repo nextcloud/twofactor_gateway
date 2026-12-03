@@ -96,8 +96,12 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 		return $catalog;
 	}
 
+	/** Driver chosen in cliConfigure() during this request. */
+	private ?string $cliSelectedDriver = null;
+
 	#[\Override]
 	final public function cliConfigure(InputInterface $input, OutputInterface $output): int {
+		$this->cliSelectedDriver = null;
 		$namespaces = $this->telegramProviderFactory->getFqcnList();
 		$names = [];
 		$providers = [];
@@ -112,8 +116,17 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 		$name = $helper->ask($input, $output, $choiceQuestion);
 		$selectedIndex = array_search($name, $names);
 
-		$providers[$selectedIndex]->cliConfigure($input, $output);
-		return 0;
+		$selected = $providers[$selectedIndex];
+		$result = $selected->cliConfigure($input, $output);
+		if ($result === 0) {
+			// For this run: occ configure stores the instance from getCliConfiguration() next.
+			$this->cliSelectedDriver = $selected->getProviderId();
+			// A set legacy selection still decides elsewhere, so it must name the same driver.
+			if ($this->appConfig->getValueString(Application::APP_ID, 'telegram_provider_name') !== '') {
+				$this->setProvider($this->cliSelectedDriver);
+			}
+		}
+		return $result;
 	}
 
 	#[\Override]
@@ -172,6 +185,15 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 	}
 
 	#[\Override]
+	public function getCliConfiguration(): array {
+		if ($this->cliSelectedDriver === null) {
+			throw new ConfigurationException('No Telegram driver configured by the CLI');
+		}
+		$driverSettings = $this->telegramProviderFactory->get($this->cliSelectedDriver)->getSettings();
+		return [...parent::getConfiguration($driverSettings), 'provider' => $this->cliSelectedDriver];
+	}
+
+	#[\Override]
 	public function getConfiguration(?Settings $settings = null): array {
 		try {
 			$provider = $this->getProvider();
@@ -187,7 +209,8 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 				$config = parent::getConfiguration($settings);
 			}
 
-			$config['provider'] = $settings->name;
+			// Store the canonical id, as the admin settings do.
+			$config['provider'] = $provider->getProviderId();
 			return $config;
 		} catch (ConfigurationException|\Throwable $e) {
 			$providers = [];
