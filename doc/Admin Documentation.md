@@ -673,6 +673,13 @@ Deleting the last instance of a gateway in **Administration settings -> Security
 
 If you removed a gateway with an older version of the app, its users still have it enabled. Run the command above again to clean this up.
 
+
+## Concurrent administrative changes
+
+Creating, editing, changing the default, routing and removing gateway instances through the administration API and gateway OCC commands use the same exclusive lock per gateway (including its catalog drivers). Nextcloud file locking must be enabled. If the lock is busy, or if the instance registry read from the cache does not match the database, retry the operation; the API returns HTTP 409. Interactive OCC configuration holds the lock while the driver is being configured. Session synchronization runs after the lock is released.
+
+Use the gateway administration API or gateway OCC commands rather than editing AppConfig keys directly. Direct configuration writes bypass this coordination. The lock protects administrative changes, not a user's simultaneous two-factor setup. It checks the freshness of instance registries, not all individual field values held in Nextcloud's configuration cache.
+
 [User Documentation]: https://nextcloud-twofactor-gateway.readthedocs.io/en/latest/User%20Documentation/
 [mod_rest]: https://modules.prosody.im/mod_rest.html
 [mod_post_msg]: https://modules.prosody.im/mod_post_msg

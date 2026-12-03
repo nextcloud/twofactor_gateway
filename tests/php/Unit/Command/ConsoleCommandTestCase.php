@@ -10,14 +10,22 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Tests\Unit\Command;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\Service\GatewayRegistryFreshness;
 use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\App\IAppManager;
 use OCP\IAppConfig;
 use OCP\Server;
+use PHPUnit\Framework\MockObject\Stub;
 
 abstract class ConsoleCommandTestCase extends AppTestCase {
 	private static bool $appWasEnabled;
 	private static string $originalInstalledVersion;
+
+	public function makeInMemoryAppConfig(): IAppConfig|Stub {
+		$appConfig = parent::makeInMemoryAppConfig();
+		\OC::$server->getRegisteredAppContainer(Application::APP_ID)->registerService(GatewayRegistryFreshness::class, fn () => $this->createStub(GatewayRegistryFreshness::class));
+		return $appConfig;
+	}
 
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
