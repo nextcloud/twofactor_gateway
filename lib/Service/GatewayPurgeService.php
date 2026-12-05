@@ -74,6 +74,7 @@ class GatewayPurgeService {
 			foreach ($gateways as $id => $gateway) {
 				$this->removeConfiguration($id, $gateway);
 			}
+			$this->instanceRegistry->setPreparationPending($gatewayName, false);
 		} catch (DBException|AppConfigException|ConfigurationException $e) {
 			throw $this->failure($gatewayName, 'configuration', $e);
 		}

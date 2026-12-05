@@ -102,4 +102,16 @@ class GatewayInstanceRegistryTest extends AppTestCase {
 
 		$this->assertSame(3, $service->countInstances('gowhatsapp'));
 	}
+
+	public function testGatewayIsConfiguredWhenItOrADriverHasAnInstance(): void {
+		$this->assertFalse($this->makeService(['instances:signal' => '[]'])->isConfigured('signal'));
+		$this->assertTrue($this->makeService(['instances:signal' => '[{"id":"a"}]'])->isConfigured('Signal'));
+		$this->assertTrue($this->makeService(['instances:gowhatsapp' => '[{"id":"a"}]'])->isConfigured('whatsapp'));
+	}
+
+	public function testOnlyCompleteInstancesMakeAGatewayConfigured(): void {
+		$this->assertFalse($this->makeService(['instances:signal' => '[{"id":"a","complete":false}]'])->isConfigured('signal'));
+		$this->assertTrue($this->makeService(['instances:signal' => '[{"id":"a","complete":false},{"id":"b","complete":true}]'])->isConfigured('signal'));
+		$this->assertSame(1, $this->makeService(['instances:signal' => '[{"id":"a","complete":false}]'])->countInstances('signal'));
+	}
 }
