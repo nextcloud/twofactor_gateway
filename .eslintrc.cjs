@@ -13,7 +13,11 @@ module.exports = {
 		'@nextcloud',
 		'@nextcloud/eslint-config/typescript',
 	],
+	plugins: ['@stylistic'],
 	rules: {
+		// TypeScript ESLint 8 moved its formatting rules to ESLint Stylistic.
+		'@typescript-eslint/func-call-spacing': 'off',
+		'@stylistic/function-call-spacing': 'error',
 		'jsdoc/require-jsdoc': 'off',
 		'jsdoc/tag-lines': 'off',
 		'vue/first-attribute-linebreak': 'off',
