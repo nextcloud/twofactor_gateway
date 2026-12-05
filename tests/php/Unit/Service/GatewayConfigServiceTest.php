@@ -199,6 +199,20 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->assertSame(['token' => 'new-token'], $updated['config']);
 	}
 
+	public function testUpdateInstanceThrowsWhenNotFoundWithoutChangingExistingInstances(): void {
+		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
+			['field' => 'token', 'prompt' => 'Token'],
+		]);
+		$existing = $this->service->createInstance($gateway, 'Existing', ['token' => 'old-token']);
+
+		try {
+			$this->service->updateInstance($gateway, 'nonexistent-id', 'New Label', ['token' => 'new-token']);
+			$this->fail('Updating an unknown instance must throw');
+		} catch (GatewayInstanceNotFoundException) {
+			$this->assertSame([$existing], $this->service->listInstances($gateway));
+		}
+	}
+
 	public function testUpdateInstanceKeepsExistingSecretWhenSubmittedBlank(): void {
 		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
 			['field' => 'token', 'prompt' => 'Token', 'type' => 'secret'],

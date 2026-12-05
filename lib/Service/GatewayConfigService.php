@@ -196,7 +196,7 @@ class GatewayConfigService {
 		$registry = $this->loadRegistry($gatewayId);
 		$existingRecord = $this->getInstance($gateway, $instanceId);
 
-		$updated = false;
+		$record = null;
 		foreach ($registry as &$meta) {
 			if ($meta['id'] === $instanceId) {
 				$meta['label'] = $label;
@@ -206,13 +206,12 @@ class GatewayConfigService {
 				$this->deleteObsoleteFieldValues($gatewayId, $instanceId, $gateway, $existingRecord, $config);
 				$record = $this->buildInstanceRecord($gateway, $meta);
 				$meta['complete'] = $record['isComplete'];
-				$updated = true;
 				break;
 			}
 		}
 		unset($meta);
 
-		if (!$updated) {
+		if ($record === null) {
 			throw new GatewayInstanceNotFoundException($gatewayId, $instanceId);
 		}
 
