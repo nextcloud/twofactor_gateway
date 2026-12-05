@@ -15,6 +15,21 @@ Types of changes:
 - *Fixed* for any bug fixes.
 - *Security* in case of vulnerabilities. 
 
+## 4.1.2 - 2026-12-05
+### Added
+- Include the instance name and an origin-bound one-time code line in authentication messages [#1398](https://github.com/nextcloud/twofactor_gateway/pull/1398).
+- Allow full administrators to remove a gateway together with its instances and users' two-factor data, with explicit confirmation [#1395](https://github.com/nextcloud/twofactor_gateway/pull/1395) (original [#1373](https://github.com/nextcloud/twofactor_gateway/pull/1373)).
+
+### Changed
+- Removing the last gateway instance requires confirmation and removes the associated second factor for affected users. Delegated administrators can no longer delete the last instance or modify instance registries directly. Non-interactive gateway removal requires `--force` when instances or user data exist [#1395](https://github.com/nextcloud/twofactor_gateway/pull/1395).
+- Updated translations from Transifex.
+
+### Fixed
+- Hide unconfigured gateways from two-factor setup and personal security settings, and reject setup requests when a gateway is unavailable. On upgrade, restore complete legacy configurations as instances and report users whose enabled gateway is no longer configured [#1395](https://github.com/nextcloud/twofactor_gateway/pull/1395).
+- Serialize gateway configuration mutations and setup confirmation to avoid races with instance removal, and normalize default instances without writing during reads [#1395](https://github.com/nextcloud/twofactor_gateway/pull/1395) (original [#1374](https://github.com/nextcloud/twofactor_gateway/pull/1374)).
+- Correct Telegram and WhatsApp CLI configuration, store Telegram drivers by ID, and migrate previously stored driver names [#1383](https://github.com/nextcloud/twofactor_gateway/pull/1383).
+- Return HTTP 400 for invalid gateway setup requests instead of HTTP 500, prevent sending unusable setup codes, and display verification errors [#1379](https://github.com/nextcloud/twofactor_gateway/pull/1379).
+
 ## 4.1.0 - 2026-11-09
 ### Added
 - Add kwtSMS SMS provider [#1320](https://github.com/nextcloud/twofactor_gateway/pull/1320)
