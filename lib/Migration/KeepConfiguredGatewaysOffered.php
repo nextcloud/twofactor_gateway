@@ -116,7 +116,10 @@ class KeepConfiguredGatewaysOffered implements IRepairStep {
 			$this->restore($gateway, $gateway, 'Default', $gateway->getConfiguration(), $output);
 			return;
 		}
-		if (!$gateway instanceof IProviderCatalogGateway || !isset(GatewayInstanceRegistry::DRIVER_IDS[$gateway->getProviderId()])) {
+		if (!$gateway instanceof IProviderCatalogGateway) {
+			return;
+		}
+		if (!isset(GatewayInstanceRegistry::DRIVER_IDS[$gateway->getProviderId()])) {
 			return;
 		}
 		$selector = $gateway->getProviderSelectorField();
