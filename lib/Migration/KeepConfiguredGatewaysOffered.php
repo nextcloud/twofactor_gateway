@@ -46,19 +46,27 @@ class KeepConfiguredGatewaysOffered implements IRepairStep {
 		foreach ($this->gatewayFactory->getFqcnList() as $fqcn) {
 			try {
 				$gateway = $this->gatewayFactory->get($fqcn);
-				$this->gatewayLock->runDuringUpgrade($gateway->getProviderId(), fn () => $this->prepareGateway($gateway, $output));
+				$gatewayName = $gateway->getProviderId();
+				// Only this independent marker may be written before taking the lock.
+				// It prevents hiding a working legacy factor if preparation is deferred.
+				$this->gatewayInstanceRegistry->setPreparationPending($gatewayName, true);
+				$this->gatewayLock->runDuringUpgrade($gatewayName, function () use ($gateway, $gatewayName, $output): void {
+					if ($this->prepareGateway($gateway, $output)) {
+						$this->gatewayInstanceRegistry->setPreparationPending($gatewayName, false);
+					}
+				});
 			} catch (\Throwable $e) {
 				// One broken gateway must not keep the others from being prepared.
-				$output->warning("Could not prepare gateway $fqcn: {$e->getMessage()}");
+				$output->warning("Could not prepare gateway $fqcn: {$e->getMessage()}. Retry with occ maintenance:repair.");
 			}
 		}
 	}
 
-	private function prepareGateway(IGateway $gateway, IOutput $output): void {
+	private function prepareGateway(IGateway $gateway, IOutput $output): bool {
 		$gatewayName = $gateway->getProviderId();
 		$this->gatewayConfigService->refreshCompletenessWithDrivers($gateway);
 		if ($this->gatewayInstanceRegistry->isConfigured($gatewayName)) {
-			return;
+			return true;
 		}
 		// Only a gateway from before instances: purging the last instance also
 		// deletes the primary configuration, and the admin settings do not
@@ -70,18 +78,22 @@ class KeepConfiguredGatewaysOffered implements IRepairStep {
 			} catch (\Throwable $e) {
 				// E.g. a driver the new version no longer has; the report on affected users must still run.
 				$restoreFailed = true;
-				$output->warning("Could not restore gateway $gatewayName from its primary configuration: {$e->getMessage()}");
+				$output->warning("Could not restore gateway $gatewayName from its primary configuration: {$e->getMessage()}. Retry with occ maintenance:repair.");
 			}
 		}
 		if ($this->gatewayInstanceRegistry->isConfigured($gatewayName)) {
-			return;
+			return true;
 		}
 		$enabled = $this->userData->getEnabledUserIds($gatewayName);
 		$users = count($enabled);
 		if ($users > 0) {
 			$others = count($this->userData->getOtherUserIdsWithData($gatewayName, $enabled));
-			$output->warning("$users user(s) use $gatewayName as a second factor, but it is not configured, so it is no longer offered; $others more user(s) have stored setup data (unfinished or disabled). Until it is configured again they cannot log in with it, and occ twofactorauth:disable does not work for a provider that is not registered. Configure it again, or run occ twofactorauth:gateway:remove $gatewayName to remove it with all their data.");
-			return;
+			if ($restoreFailed) {
+				$output->warning("$users user(s) use $gatewayName as a second factor, but its preparation failed; $others more user(s) have stored setup data. The provider stays registered until preparation succeeds. Resolve the error and run occ maintenance:repair.");
+			} else {
+				$output->warning("$users user(s) use $gatewayName as a second factor, but it is not configured, so it is no longer offered; $others more user(s) have stored setup data (unfinished or disabled). Until it is configured again they cannot log in with it, and occ twofactorauth:disable does not work for a provider that is not registered. Configure it again, or run occ twofactorauth:gateway:remove $gatewayName to remove it with all their data.");
+			}
+			return !$restoreFailed;
 		}
 		// Incomplete instances may be completed again, and a primary configuration
 		// that failed to restore may be fixed: keep their users' data then.
@@ -91,6 +103,7 @@ class KeepConfiguredGatewaysOffered implements IRepairStep {
 				$output->info("Deleted leftover setup data of $leftovers user(s) for $gatewayName, which is not configured");
 			}
 		}
+		return !$restoreFailed;
 	}
 
 	/**

@@ -46,11 +46,14 @@ class Application extends App implements IBootstrap {
 	/**
 	 * Core lists every registered provider in the login setup and in the
 	 * personal security settings, so providers of empty gateways are not
-	 * registered. On error the provider stays registered.
+	 * registered. On error or while an upgrade repair is pending, the
+	 * provider stays registered.
 	 */
 	private function isVisible(string $providerClass): bool {
 		try {
-			return $this->getInstanceRegistry()->isConfigured(AProvider::gatewayNameFromClass($providerClass));
+			$gatewayName = AProvider::gatewayNameFromClass($providerClass);
+			$registry = $this->getInstanceRegistry();
+			return $registry->isConfigured($gatewayName) || $registry->isPreparationPending($gatewayName);
 		} catch (\Throwable) {
 			return true;
 		}

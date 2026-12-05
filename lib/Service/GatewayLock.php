@@ -59,32 +59,15 @@ class GatewayLock {
 	}
 
 	/**
-	 * As run(), but an upgrade must not skip its work: if the lock cannot be
-	 * taken (file locking disabled, a stale lock of a killed occ run, a failing
-	 * locking backend) the callback runs unlocked, and a failed freshness
-	 * check does not stop it.
+	 * Upgrades must respect the same exclusivity and freshness guarantees as
+	 * administrative mutations. An interrupted preparation can be retried.
 	 *
 	 * @template T
 	 * @param callable(): T $callback
 	 * @return T
 	 */
 	public function runDuringUpgrade(string $gatewayName, callable $callback): mixed {
-		$key = self::key($gatewayName);
-		try {
-			$this->acquire($key);
-		} catch (\Throwable) {
-			return $callback();
-		}
-		try {
-			try {
-				$this->registryFreshness->refresh($gatewayName);
-			} catch (\Throwable) {
-				// The cache was cleared; the callback reads the stored registry.
-			}
-			return $callback();
-		} finally {
-			$this->lockingProvider->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
-		}
+		return $this->run($gatewayName, $callback);
 	}
 
 	/** @throws GatewayBusyException */

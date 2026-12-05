@@ -19,12 +19,13 @@ use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayRegistryFreshness;
 use OCA\TwoFactorGateway\Service\GatewayUserDataService;
+use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\IConfig;
 use OCP\Lock\ILockingProvider;
+use OCP\Lock\LockedException;
 use OCP\Migration\IOutput;
-use PHPUnit\Framework\TestCase;
 
-class KeepConfiguredGatewaysOfferedTest extends TestCase {
+class KeepConfiguredGatewaysOfferedTest extends AppTestCase {
 	/** @var array<string, bool> gateways that have a complete instance */
 	private array $configured = [];
 
@@ -140,6 +141,37 @@ class KeepConfiguredGatewaysOfferedTest extends TestCase {
 		$output->expects($this->once())->method('warning')->with($this->stringContains('broken'));
 
 		$this->step($gatewayFactory, $configService, $this->registry(1), $this->createMock(GatewayUserDataService::class))->run($output);
+	}
+
+	public function testBusyGatewayIsDeferredAndCanBePreparedOnRepair(): void {
+		$gateway = $this->createMock(IGateway::class);
+		$gateway->method('getProviderId')->willReturn('signal');
+		$gateway->method('isComplete')->willReturn(false);
+		$registry = new GatewayInstanceRegistry($this->makeInMemoryAppConfig());
+		$owner = $this->createMock(ILockingProvider::class);
+		$busy = true;
+		$owner->method('acquireLock')->willReturnCallback(static function () use (&$busy): void {
+			if ($busy) {
+				throw new LockedException('twofactor_gateway/gateway/signal');
+			}
+		});
+		$lock = new GatewayLock($owner, $this->createStub(GatewayRegistryFreshness::class), $this->createConfiguredStub(IConfig::class, ['getSystemValueBool' => true]), 0);
+		$configService = $this->createMock(GatewayConfigService::class);
+		$configService->expects($this->once())->method('refreshCompletenessWithDrivers')->with($gateway);
+		$userData = $this->createMock(GatewayUserDataService::class);
+		$userData->expects($this->once())->method('deleteUnusedData')->with('signal');
+		$output = $this->createMock(IOutput::class);
+		$output->expects($this->once())->method('warning')->with($this->stringContains('occ maintenance:repair'));
+		$step = new KeepConfiguredGatewaysOffered($this->factory(['signal' => $gateway]), $configService, $registry, $userData, $lock);
+
+		$step->run($output);
+		$this->assertTrue($registry->isPreparationPending('signal'));
+		$this->assertFalse($registry->isConfigured('signal'));
+
+		$busy = false;
+		$step->run($output);
+		$this->assertFalse($registry->isPreparationPending('signal'));
+		$this->assertFalse($registry->isConfigured('signal'));
 	}
 
 	/** @param array<string, IGateway> $gateways */

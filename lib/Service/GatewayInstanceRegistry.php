@@ -115,4 +115,22 @@ class GatewayInstanceRegistry {
 		}
 		return false;
 	}
+
+	/** Keep existing factors loadable until the upgrade repair succeeds. */
+	public function isPreparationPending(string $gatewayName): bool {
+		return $this->appConfig->getValueString(Application::APP_ID, self::preparationKey($gatewayName), '0') === '1';
+	}
+
+	public function setPreparationPending(string $gatewayName, bool $pending): void {
+		$key = self::preparationKey($gatewayName);
+		if ($pending) {
+			$this->appConfig->setValueString(Application::APP_ID, $key, '1');
+		} else {
+			$this->appConfig->deleteKey(Application::APP_ID, $key);
+		}
+	}
+
+	private static function preparationKey(string $gatewayName): string {
+		return 'visibility-pending:' . self::gatewayOf($gatewayName);
+	}
 }

@@ -57,12 +57,23 @@ class ApplicationTest extends AppTestCase {
 		);
 	}
 
+	public function testRegisterKeepsGatewayVisibleWhilePreparationIsPending(): void {
+		$registry = new GatewayInstanceRegistry($this->makeInMemoryAppConfig());
+		self::$store[Application::APP_ID] = ['visibility-pending:signal' => '1'];
+		$context = $this->createMock(IRegistrationContext::class);
+		$this->assertSame([SignalProvider::class], $this->registeredProviders($context, [], [], $registry));
+
+		unset(self::$store[Application::APP_ID]['visibility-pending:signal']);
+		$context = $this->createMock(IRegistrationContext::class);
+		$this->assertSame([], $this->registeredProviders($context, [], [], $registry));
+	}
+
 	/**
 	 * @param array<string, bool>|null $visible gateway => visible; missing gateways throw, null fails the service itself
 	 * @param list<IGatewayBootstrap> $bootstraps
 	 * @return list<string>
 	 */
-	private function registeredProviders(IRegistrationContext $context, ?array $visible, array $bootstraps = []): array {
+	private function registeredProviders(IRegistrationContext $context, ?array $visible, array $bootstraps = [], ?GatewayInstanceRegistry $registry = null): array {
 		$registered = [];
 		$context->method('registerTwoFactorProvider')
 			->willReturnCallback(function (string $class) use (&$registered): void {
@@ -75,8 +86,8 @@ class ApplicationTest extends AppTestCase {
 		$providerFactory = $this->createMock(Factory::class);
 		$providerFactory->method('getFqcnList')->willReturn([SignalProvider::class, TelegramProvider::class, XMPPProvider::class]);
 
-		$visibility = null;
-		if ($visible !== null) {
+		$visibility = $registry;
+		if ($registry === null && $visible !== null) {
 			$visibility = $this->createMock(GatewayInstanceRegistry::class);
 			$visibility->method('isConfigured')->willReturnCallback(static function (string $gateway) use ($visible): bool {
 				if (!array_key_exists($gateway, $visible)) {
