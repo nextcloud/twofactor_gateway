@@ -15,6 +15,7 @@ OC.L10N.register(
     "Authenticate via Signal" : "Authenticeren via Signal",
     "Telegram verification" : "Telegram verificatie",
     "Authenticate via Telegram" : "Authenticeren via Telegram",
+    "Failed to send message" : "Bericht versturen mislukt",
     "Invalid gateway" : "Ongeldige gateway",
     "Enabled" : "Ingeschakeld",
     "Disabled" : "Uitgeschakeld",
