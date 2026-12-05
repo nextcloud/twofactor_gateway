@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Command;
 
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\GatewayChangedException;
 use OCA\TwoFactorGateway\Exception\GatewayPurgeException;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
@@ -70,7 +71,7 @@ class Remove extends Command {
 				}
 			}
 			$removed = $this->gatewayRemovalService->removeGateway($gatewayName, $shown);
-		} catch (GatewayChangedException $e) {
+		} catch (GatewayBusyException|GatewayChangedException $e) {
 			$output->writeln('<error>' . $e->getMessage() . '</error>');
 			return Command::FAILURE;
 		} catch (GatewayPurgeException $e) {

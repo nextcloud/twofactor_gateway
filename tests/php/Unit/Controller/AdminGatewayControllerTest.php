@@ -11,6 +11,7 @@ namespace OCA\TwoFactorGateway\Tests\Unit\Controller;
 
 use OCA\TwoFactorGateway\Controller\AdminGatewayController;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
 use OCA\TwoFactorGateway\Exception\GatewayLastInstancePermissionDeniedException;
 use OCA\TwoFactorGateway\Exception\GatewayPermissionDeniedException;
@@ -31,7 +32,9 @@ use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
+use OCA\TwoFactorGateway\Service\GatewayInstanceMutationService;
 use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
 use OCA\TwoFactorGateway\Service\GatewayRemovalService;
 use OCA\TwoFactorGateway\Service\GatewayViewScope;
@@ -62,6 +65,7 @@ class AdminGatewayControllerTest extends TestCase {
 	private IUser&MockObject $actor;
 	private IUserSession&MockObject $userSession;
 	private GatewayRemovalService&MockObject $gatewayRemovalService;
+	private bool $gatewayBusy = false;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -93,13 +97,20 @@ class AdminGatewayControllerTest extends TestCase {
 			static fn (?IUser $actor, IGateway $gateway, array $instance): array => $instance,
 		);
 
+		$lock = $this->createStub(GatewayLock::class);
+		$lock->method('run')->willReturnCallback(function (string $name, callable $callback): mixed {
+			if ($this->gatewayBusy) {
+				throw new GatewayBusyException();
+			}
+			return $callback();
+		});
 		$this->controller = new AdminGatewayController(
 			$request,
 			$this->gatewayAdminScreenService,
 			$this->gatewayCatalogService,
 			$this->configService,
 			$this->gatewayFactory,
-			$this->gatewayConfigurationSyncService,
+			new GatewayInstanceMutationService($this->configService, $this->gatewayPermissionService, new GatewayFieldSanitizer(), $lock, $this->gatewayConfigurationSyncService),
 			new GatewayFieldSanitizer(),
 			$this->groupManager,
 			$this->gatewayPermissionService,
@@ -1021,6 +1032,16 @@ class AdminGatewayControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
 		$this->assertSame('Session denied', $response->getData()['message']);
+	}
+
+	public function testBusyGatewayRejectsCreateBeforeWriting(): void {
+		$this->gatewayBusy = true;
+		$gateway = $this->makeGatewayMock('signal');
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+		$this->configService->expects($this->never())->method('createInstance');
+		$this->gatewayConfigurationSyncService->expects($this->never())->method('syncAfterConfigurationChange');
+		$response = $this->controller->createInstance('signal', 'Busy');
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
 	}
 }
 

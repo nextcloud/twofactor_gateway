@@ -167,10 +167,8 @@ class GatewayConfigService {
 	/**
 	 * Delete an instance.
 	 *
-	 * If the deleted instance was the default and another instance exists, the
-	 * registry may temporarily have no default until it is loaded again.
-	 * During the next load, registry normalization assigns a default instance
-	 * when the registry is non-empty.
+	 * The registry is saved normalised: if the deleted instance was the
+	 * default, the first remaining one becomes the default.
 	 *
 	 * @throws GatewayInstanceNotFoundException
 	 */
@@ -192,6 +190,7 @@ class GatewayConfigService {
 		}
 
 		$this->deleteFieldValues($gatewayId, $instanceId, $gateway);
+		$registry = self::normalizeRegistryDefaults($registry);
 		$this->saveRegistry($gatewayId, $registry);
 	}
 
@@ -243,6 +242,19 @@ class GatewayConfigService {
 		return true;
 	}
 
+	/**
+	 * Id of the default instance in a stored registry, normalised as the
+	 * service reads it: the first one marked default, else the first one.
+	 */
+	public static function defaultInstanceId(string $rawRegistry): string {
+		foreach (self::normalizeRegistryDefaults(GatewayInstanceRegistry::decodeRegistry($rawRegistry)) as $meta) {
+			if ($meta['default']) {
+				return trim((string)($meta['id'] ?? ''));
+			}
+		}
+		return '';
+	}
+
 	public static function registryKey(string $gatewayId): string {
 		return 'instances:' . $gatewayId;
 	}
@@ -254,51 +266,31 @@ class GatewayConfigService {
 		$raw = $this->appConfig->getValueString(Application::APP_ID, $this->registryKey($gatewayId), '[]');
 		/** @var list<array{id: string, label: string, default: bool, createdAt: string, createdByUserId?: ?string}> */
 		$result = GatewayInstanceRegistry::decodeRegistry($raw);
-		[$normalized, $changed] = $this->normalizeRegistryDefaults($result);
-		if ($changed) {
-			$this->saveRegistry($gatewayId, $normalized);
-		}
+		// Normalised in memory only: readers (login routing, admin list) run
+		// without the gateway lock and must not write. Writers save it normalised.
+		$normalized = self::normalizeRegistryDefaults($result);
 		return $normalized;
 	}
 
 	/**
 	 * @param list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}> $registry
-	 * @return array{0: list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}>, 1: bool}
+	 * @return list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}>
 	 */
-	private function normalizeRegistryDefaults(array $registry): array {
+	private static function normalizeRegistryDefaults(array $registry): array {
 		if ($registry === []) {
-			return [$registry, false];
+			return $registry;
 		}
-
-		$normalized = [];
-		$changed = false;
 		$hasDefault = false;
-
-		foreach ($registry as $meta) {
-			$isDefault = (bool)($meta['default'] ?? false);
-			if ($isDefault) {
-				if ($hasDefault) {
-					$isDefault = false;
-					$changed = true;
-				} else {
-					$hasDefault = true;
-				}
-			}
-
-			if (($meta['default'] ?? false) !== $isDefault) {
-				$changed = true;
-			}
-
-			$meta['default'] = $isDefault;
-			$normalized[] = $meta;
+		foreach ($registry as $i => $meta) {
+			$isDefault = !$hasDefault && (bool)($meta['default'] ?? false);
+			$hasDefault = $hasDefault || $isDefault;
+			$registry[$i]['default'] = $isDefault;
 		}
-
+		$registry = array_values($registry);
 		if (!$hasDefault) {
-			$normalized[0]['default'] = true;
-			$changed = true;
+			$registry[0]['default'] = true;
 		}
-
-		return [$normalized, $changed];
+		return $registry;
 	}
 
 	/**
