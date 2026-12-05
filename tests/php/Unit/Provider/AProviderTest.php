@@ -37,35 +37,52 @@ use PHPUnit\Framework\TestCase;
 class AProviderTest extends TestCase {
 	public static function challengeMessages(): array {
 		return [
-			'sms uses the instance name and host' => [
-				SMSProvider::class, 'sms', false, 'Example Cloud', 'cloud.example.com',
+			'sms uses the default Nextcloud name' => [
+				SMSProvider::class, 'sms', false, 'Nextcloud', 'cloud.example.com', '012345',
+				'012345 is your Nextcloud authentication code for Nextcloud', 'cloud.example.com', false,
+			],
+			'sms uses a custom name with the same host and code' => [
+				SMSProvider::class, 'sms', false, 'Example Cloud', 'cloud.example.com', '012345',
 				'012345 is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', false,
+			],
+			'sms uses a custom host with the same name and code' => [
+				SMSProvider::class, 'sms', false, 'Example Cloud', 'login.team.example.net:10443', '012345',
+				'012345 is your Nextcloud authentication code for Example Cloud', 'login.team.example.net', false,
+			],
+			'sms uses a different code with the same name and host' => [
+				SMSProvider::class, 'sms', false, 'Example Cloud', 'cloud.example.com', '987654',
+				'987654 is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', false,
 			],
 			'sms preserves literal markdown characters in plain text and strips the port' => [
-				SMSProvider::class, 'sms', false, 'Cloud_*[`', 'cloud.example.com:8443',
-				'012345 is your Nextcloud authentication code for Cloud_*[`', 'cloud.example.com', false,
+				SMSProvider::class, 'sms', false, 'Cloud_*[`', 'cloud.example.com:8443', '000007',
+				'000007 is your Nextcloud authentication code for Cloud_*[`', 'cloud.example.com', false,
 			],
 			'signal uses a different instance name and host' => [
-				SignalProvider::class, 'signal', false, 'Nuvem São Paulo', 'other.example.com',
-				'012345 is your Nextcloud authentication code for Nuvem São Paulo', 'other.example.com', false,
+				SignalProvider::class, 'signal', false, 'Nuvem São Paulo', 'other.example.com', '456789',
+				'456789 is your Nextcloud authentication code for Nuvem São Paulo', 'other.example.com', false,
 			],
 			'telegram uses markdown for the code and escapes the instance name' => [
-				TelegramProvider::class, 'telegram', true, 'Cloud_*[`', 'cloud.example.com:443',
-				'`012345` is your Nextcloud authentication code for Cloud\_\*\[\`', 'cloud.example.com', false,
+				TelegramProvider::class, 'telegram', true, 'Cloud_*[`', 'cloud.example.com:443', '010203',
+				'`010203` is your Nextcloud authentication code for Cloud\_\*\[\`', 'cloud.example.com', false,
 			],
 			'whatsapp preserves the existing session code and extra authentication code' => [
-				WhatsAppProvider::class, 'whatsapp', true, 'Example Cloud', 'cloud.example.com',
-				'`012345` is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', true,
+				WhatsAppProvider::class, 'whatsapp', true, 'Example Cloud', 'cloud.example.com', '654321',
+				'`654321` is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', true,
 			],
 			'xmpp receives the origin-bound line too' => [
-				XMPPProvider::class, 'xmpp', false, 'Example Cloud', 'cloud.example.com',
-				'012345 is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', false,
+				XMPPProvider::class, 'xmpp', false, 'Example Cloud', 'cloud.example.com', '135790',
+				'135790 is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', false,
+			],
+			'translation may reorder arguments and the custom name can contain percent signs' => [
+				SMSProvider::class, 'sms', false, 'Equipe 100% – Nuvem', 'empresa.example.org', '864209',
+				'O código de autenticação para Equipe 100% – Nuvem é 864209', 'empresa.example.org', false,
+				'O código de autenticação para %2$s é %1$s',
 			],
 		];
 	}
 
 	#[DataProvider('challengeMessages')]
-	public function testLoginChallengeContainsInstanceNameAndOriginBoundCode(string $providerClass, string $gatewayName, bool $allowMarkdown, string $name, string $requestHost, string $expectedText, string $expectedHost, bool $reuseCode): void {
+	public function testLoginChallengeContainsInstanceNameAndOriginBoundCode(string $providerClass, string $gatewayName, bool $allowMarkdown, string $name, string $requestHost, string $secret, string $expectedText, string $expectedHost, bool $reuseCode, ?string $translation = null): void {
 		$originalDefaults = Server::get(Defaults::class);
 		$originalRequest = Server::get(IRequest::class);
 		$defaults = $this->createMock(Defaults::class);
@@ -78,7 +95,6 @@ class AProviderTest extends TestCase {
 		try {
 			$user = $this->createMock(IUser::class);
 			$identifier = '+15550101000';
-			$secret = '012345';
 			$sessionKey = 'twofactor_gateway_' . $gatewayName . '_secret';
 			$gateway = $this->createMock(IGateway::class);
 			$gateway->method('getSettings')->willReturn(new Settings(name: $gatewayName, allowMarkdown: $allowMarkdown));
@@ -94,7 +110,7 @@ class AProviderTest extends TestCase {
 			$random = $this->createMock(ISecureRandom::class);
 			$random->expects($reuseCode ? $this->never() : $this->once())->method('generate')->with(6, ISecureRandom::CHAR_DIGITS)->willReturn($secret);
 			$l10n = $this->createMock(IL10N::class);
-			$l10n->method('t')->willReturnCallback(static fn (string $message, array $parameters): string => vsprintf($message, $parameters));
+			$l10n->method('t')->willReturnCallback(static fn (string $message, array $parameters): string => vsprintf($translation ?? $message, $parameters));
 			$template = $this->createMock(ITemplate::class);
 			$templateManager = $this->createMock(ITemplateManager::class);
 			$templateManager->expects($this->once())->method('getTemplate')->with('twofactor_gateway', 'challenge')->willReturn($template);
