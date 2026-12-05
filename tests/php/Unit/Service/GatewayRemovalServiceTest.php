@@ -17,6 +17,7 @@ use OCA\TwoFactorGateway\Provider\Settings;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
 use OCA\TwoFactorGateway\Service\GatewayPurgeImpact;
 use OCA\TwoFactorGateway\Service\GatewayPurgeService;
@@ -47,12 +48,15 @@ class GatewayRemovalServiceTest extends AppTestCase {
 		$subAdmin->method('getSubAdminsGroups')->willReturn([$group]);
 		$this->purge = $this->createMock(GatewayPurgeService::class);
 		$this->sync = $this->createMock(GatewayConfigurationSyncService::class);
+		$lock = $this->createStub(GatewayLock::class);
+		$lock->method('run')->willReturnCallback(static fn (string $name, callable $callback): mixed => $callback());
 		$this->service = new GatewayRemovalService(
 			$this->config,
 			new GatewayPermissionService($groups, $subAdmin),
 			new GatewayInstanceRegistry($appConfig),
 			$this->purge,
 			$this->sync,
+			$lock,
 		);
 	}
 

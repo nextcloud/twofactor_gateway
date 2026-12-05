@@ -22,6 +22,7 @@ class GatewayRemovalService {
 		private GatewayInstanceRegistry $instanceRegistry,
 		private GatewayPurgeService $purgeService,
 		private GatewayConfigurationSyncService $syncService,
+		private GatewayLock $gatewayLock,
 	) {
 	}
 
@@ -30,14 +31,15 @@ class GatewayRemovalService {
 	}
 
 	public function removeGateway(string $gatewayName, ?GatewayPurgeImpact $expected = null): GatewayPurgeImpact {
-		$impact = $this->purgeService->purge($gatewayName, $expected);
+		$impact = $this->gatewayLock->run($gatewayName, fn (): GatewayPurgeImpact => $this->purgeService->purge($gatewayName, $expected));
 		$this->purgeService->syncAfterPurge($gatewayName);
 		return $impact;
 	}
 
 	public function deleteInstance(?IUser $actor, IGateway $gateway, string $instanceId, bool $purge): void {
 		$gatewayName = GatewayInstanceRegistry::gatewayOf($gateway->getProviderId());
-		if ($this->deleteOrPurge($actor, $gateway, $instanceId, $gatewayName, $purge)) {
+		$purged = $this->gatewayLock->run($gatewayName, fn (): bool => $this->deleteOrPurge($actor, $gateway, $instanceId, $gatewayName, $purge));
+		if ($purged) {
 			$this->purgeService->syncAfterPurge($gatewayName);
 			return;
 		}

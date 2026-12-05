@@ -333,7 +333,7 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->service->setDefaultInstance($gateway, 'nonexistent');
 	}
 
-	public function testListInstancesRepairsGatewayRegistryWhenNoDefaultExists(): void {
+	public function testListInstancesNormalizesDefaultWithoutWritingTheRegistry(): void {
 		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
 			['field' => 'token', 'prompt' => 'Token'],
 		]);
@@ -357,6 +357,7 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->appConfig->setValueString('twofactor_gateway', 'instances:telegram', json_encode($registry, JSON_THROW_ON_ERROR));
 
 		$instances = $this->service->listInstances($gateway);
+		$this->assertSame($registry, json_decode($this->appConfig->getValueString('twofactor_gateway', 'instances:telegram', '[]'), true, 512, JSON_THROW_ON_ERROR));
 		$instancesById = array_column($instances, null, 'id');
 
 		$this->assertTrue($instancesById[$first['id']]['default']);
