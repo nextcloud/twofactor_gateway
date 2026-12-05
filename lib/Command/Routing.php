@@ -9,9 +9,13 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Command;
 
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
+use OCA\TwoFactorGateway\Exception\GatewayChangedException;
+use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCP\IGroupManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
@@ -31,6 +35,7 @@ class Routing extends Command {
 		private Factory $gatewayFactory,
 		private GatewayConfigService $configService,
 		private IGroupManager $groupManager,
+		private GatewayLock $gatewayLock,
 	) {
 		parent::__construct('twofactorauth:gateway:routing');
 
@@ -71,14 +76,12 @@ class Routing extends Command {
 			return Command::FAILURE;
 		}
 
-		$updatedInstance = $this->configService->updateInstance(
-			$gateway,
-			$instance['id'],
-			$instance['label'],
-			$instance['config'],
-			$groupIds,
-			$priority,
-		);
+		try {
+			$updatedInstance = $this->gatewayLock->run($gateway->getProviderId(), fn (): array => $this->updateRouting($gateway, $instance, $groupIds, $priority));
+		} catch (GatewayBusyException|GatewayChangedException|GatewayInstanceNotFoundException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return Command::FAILURE;
+		}
 
 		$output->writeln(sprintf(
 			'<info>Routing updated for instance <comment>%s</comment>: priority=%d, groups=[%s]</info>',
@@ -88,6 +91,20 @@ class Routing extends Command {
 		));
 
 		return Command::SUCCESS;
+	}
+
+	/**
+	 * @param GatewayInstanceArray $shown
+	 * @param list<string> $groupIds
+	 * @return GatewayInstanceArray
+	 */
+	private function updateRouting(IGateway $gateway, array $shown, array $groupIds, int $priority): array {
+		$current = $this->configService->getInstance($gateway, $shown['id']);
+		if ($current['groupIds'] !== $shown['groupIds'] || $current['priority'] !== $shown['priority']) {
+			throw new GatewayChangedException('The instance routing changed. Please run the command again.');
+		}
+		// Routing does not change credentials or other configuration fields.
+		return $this->configService->updateInstance($gateway, $current['id'], $current['label'], [], $groupIds, $priority);
 	}
 
 	private function getQuestionHelper(): QuestionHelper {
