@@ -44,7 +44,7 @@ class GatewayLock {
 	 * @throws GatewayBusyException if the lock stays taken while retrying
 	 */
 	public function run(string $gatewayName, callable $callback): mixed {
-		$key = 'twofactor_gateway/gateway/' . GatewayInstanceRegistry::gatewayOf($gatewayName);
+		$key = self::key($gatewayName);
 		$this->acquire($key);
 		try {
 			$this->registryFreshness->refresh($gatewayName);
@@ -52,6 +52,22 @@ class GatewayLock {
 		} finally {
 			$this->lockingProvider->releaseLock($key, ILockingProvider::LOCK_EXCLUSIVE);
 		}
+	}
+
+	private static function key(string $gatewayName): string {
+		return 'twofactor_gateway/gateway/' . GatewayInstanceRegistry::gatewayOf($gatewayName);
+	}
+
+	/**
+	 * Upgrades must respect the same exclusivity and freshness guarantees as
+	 * administrative mutations. An interrupted preparation can be retried.
+	 *
+	 * @template T
+	 * @param callable(): T $callback
+	 * @return T
+	 */
+	public function runDuringUpgrade(string $gatewayName, callable $callback): mixed {
+		return $this->run($gatewayName, $callback);
 	}
 
 	/** @throws GatewayBusyException */

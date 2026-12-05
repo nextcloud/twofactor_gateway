@@ -64,11 +64,15 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 		if ($this->gatewayName) {
 			return $this->gatewayName;
 		}
-		$fqcn = static::class;
+		$this->gatewayName = self::gatewayNameFromClass(static::class);
+		return $this->gatewayName;
+	}
+
+	/** Gateway name of a provider class, e.g. `OCA\TwoFactorGateway\Provider\Channel\Signal\Provider` -> `signal`. */
+	public static function gatewayNameFromClass(string $fqcn): string {
 		$parts = explode('\\', $fqcn);
 		[$name] = array_slice($parts, -2, 1);
-		$this->gatewayName = strtolower($name);
-		return $this->gatewayName;
+		return strtolower($name);
 	}
 
 	#[\Override]
