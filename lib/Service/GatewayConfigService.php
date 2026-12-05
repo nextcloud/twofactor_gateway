@@ -243,7 +243,7 @@ class GatewayConfigService {
 		return true;
 	}
 
-	private function registryKey(string $gatewayId): string {
+	public static function registryKey(string $gatewayId): string {
 		return 'instances:' . $gatewayId;
 	}
 
@@ -252,12 +252,8 @@ class GatewayConfigService {
 	 */
 	private function loadRegistry(string $gatewayId): array {
 		$raw = $this->appConfig->getValueString(Application::APP_ID, $this->registryKey($gatewayId), '[]');
-		$data = json_decode($raw, true);
-		if (!is_array($data)) {
-			return [];
-		}
 		/** @var list<array{id: string, label: string, default: bool, createdAt: string, createdByUserId?: ?string}> */
-		$result = array_values($data);
+		$result = GatewayInstanceRegistry::decodeRegistry($raw);
 		[$normalized, $changed] = $this->normalizeRegistryDefaults($result);
 		if ($changed) {
 			$this->saveRegistry($gatewayId, $normalized);
