@@ -158,7 +158,7 @@ class GatewayPurgeServiceTest extends AppTestCase {
 
 		$this->assertCount(2, $service->purge('Signal')->enabledUsers);
 		sort($removedKeys);
-		$this->assertSame(['instances:signal', 'signal:a:old_driver_token', 'signal:a:url', 'signal:b:url', 'signal:c:url', 'signal_provider_name'], $removedKeys);
+		$this->assertSame(['instances:signal', 'signal:a:old_driver_token', 'signal:a:url', 'signal:b:url', 'signal:c:url', 'signal_provider_name', 'visibility-pending:signal'], $removedKeys);
 		$this->assertSame(['sms_verified' => 'true'], $this->userValues(self::USER));
 		$this->assertSame(0, $this->providerRows('gateway_signal'));
 		$this->assertSame(1, $this->providerRows('gateway_sms'));

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
+use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -86,6 +87,13 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$instances = $this->service->listInstances($gateway);
 
 		$this->assertSame([], $instances);
+	}
+
+	public function testAnInstanceWithoutFieldsIsIncomplete(): void {
+		// e.g. SMS whose driver cannot be resolved
+		$gateway = $this->makeGatewayMock('sms', 'SMS', []);
+
+		$this->assertFalse($this->service->createInstance($gateway, 'Broken', [])['isComplete']);
 	}
 
 	public function testCreateInstanceStoresConfigAndReturnsRecord(): void {
@@ -189,6 +197,20 @@ class GatewayConfigServiceTest extends AppTestCase {
 
 		$this->assertSame('New Label', $updated['label']);
 		$this->assertSame(['token' => 'new-token'], $updated['config']);
+	}
+
+	public function testUpdateInstanceThrowsWhenNotFoundWithoutChangingExistingInstances(): void {
+		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
+			['field' => 'token', 'prompt' => 'Token'],
+		]);
+		$existing = $this->service->createInstance($gateway, 'Existing', ['token' => 'old-token']);
+
+		try {
+			$this->service->updateInstance($gateway, 'nonexistent-id', 'New Label', ['token' => 'new-token']);
+			$this->fail('Updating an unknown instance must throw');
+		} catch (GatewayInstanceNotFoundException) {
+			$this->assertSame([$existing], $this->service->listInstances($gateway));
+		}
 	}
 
 	public function testUpdateInstanceKeepsExistingSecretWhenSubmittedBlank(): void {
@@ -603,5 +625,33 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$b = $this->service->createInstance($telegram, 'B', ['token' => 'tok']);
 
 		$this->assertNotSame($a['id'], $b['id']);
+	}
+
+	public function testRegistryRecordsStoreWhetherTheInstanceIsComplete(): void {
+		$gateway = $this->makeGatewayMock('signal', 'Signal', [
+			['field' => 'url', 'prompt' => 'URL', 'optional' => false],
+		]);
+		$this->service->createInstance($gateway, 'Draft', []);
+		$this->service->createInstance($gateway, 'Prod', ['url' => 'http://127.0.0.1:7583']);
+
+		$stored = json_decode(self::$store[Application::APP_ID]['instances:signal'], true);
+		$this->assertSame([false, true], array_column($stored, 'complete'));
+	}
+
+	/** A failure of the whole gateway says nothing about each instance. */
+	public function testRefreshKeepsStoredFlagsWhenTheGatewaySettingsFail(): void {
+		$gateway = $this->makeGatewayMock('signal', 'Signal', [
+			['field' => 'url', 'prompt' => 'URL', 'optional' => false],
+		]);
+		$this->service->createInstance($gateway, 'Draft', []);
+		$this->service->createInstance($gateway, 'Prod', ['url' => 'http://127.0.0.1:7583']);
+		$broken = $this->createMock(IGateway::class);
+		$broken->method('getProviderId')->willReturn('signal');
+		$broken->method('getSettings')->willThrowException(new \InvalidArgumentException('Invalid type <bogus>'));
+
+		$this->service->refreshCompletenessWithDrivers($broken);
+
+		$stored = json_decode(self::$store[Application::APP_ID]['instances:signal'], true);
+		$this->assertSame([false, true], array_column($stored, 'complete'));
 	}
 }

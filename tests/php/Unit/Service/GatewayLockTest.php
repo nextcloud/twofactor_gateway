@@ -41,6 +41,33 @@ class GatewayLockTest extends TestCase {
 		$this->lock($lockingProvider, $freshness)->run('GoWhatsApp', static fn () => throw new \RuntimeException('failed'));
 	}
 
+	public function testUpgradeRejectsMutationWithoutFileLocking(): void {
+		$lockingProvider = $this->createMock(ILockingProvider::class);
+		$lockingProvider->expects($this->never())->method('acquireLock');
+
+		$this->expectException(GatewayLockUnavailableException::class);
+		$this->lock($lockingProvider, null, 0, false)->runDuringUpgrade('signal', fn () => $this->fail('Upgrade mutated without locking'));
+	}
+
+	public function testUpgradeRejectsMutationWhenTheLockStaysTaken(): void {
+		$lockingProvider = $this->createMock(ILockingProvider::class);
+		$lockingProvider->method('acquireLock')->willThrowException(new LockedException('twofactor_gateway/gateway/signal'));
+		$lockingProvider->expects($this->never())->method('releaseLock');
+
+		$this->expectException(GatewayBusyException::class);
+		$this->lock($lockingProvider)->runDuringUpgrade('signal', fn () => $this->fail('Upgrade mutated while another writer owns the lock'));
+	}
+
+	public function testUpgradeRejectsMutationWhenTheFreshnessCheckFails(): void {
+		$lockingProvider = $this->createMock(ILockingProvider::class);
+		$lockingProvider->expects($this->once())->method('releaseLock');
+		$freshness = $this->createMock(GatewayRegistryFreshness::class);
+		$freshness->method('refresh')->willThrowException(new GatewayRegistryStaleException('stale'));
+
+		$this->expectException(GatewayRegistryStaleException::class);
+		$this->lock($lockingProvider, $freshness)->runDuringUpgrade('signal', fn () => $this->fail('Upgrade mutated a stale registry'));
+	}
+
 	public function testRetriesUntilTheLockIsFree(): void {
 		$lockingProvider = $this->createMock(ILockingProvider::class);
 		$calls = 0;
@@ -91,6 +118,12 @@ class GatewayLockTest extends TestCase {
 					$this->fail('Expected a busy gateway');
 				} catch (GatewayBusyException) {
 					$this->assertSame(7, $second->run($id . '-other', static fn (): int => 7));
+					try {
+						$second->runDuringUpgrade($id, fn () => $this->fail('Upgrade bypassed an independently held database lock'));
+						$this->fail('Expected a busy gateway during upgrade');
+					} catch (GatewayBusyException) {
+						$this->assertSame(8, $second->runDuringUpgrade($id . '-other', static fn (): int => 8));
+					}
 				}
 			});
 			$this->assertSame(42, $second->run($id, static fn (): int => 42));
