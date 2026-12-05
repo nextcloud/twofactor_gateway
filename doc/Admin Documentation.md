@@ -657,6 +657,22 @@ Select `sipgate` and enter:
 * **Access token** (the token secret)
 * **Web SMS extension** (the `sXXX` extension configured for web SMS in your SipGate account)
 
+## Removing a gateway
+
+Removing a gateway deletes everything that belongs to it: its instances, its configuration, and the two-factor data of every user who set it up. Users who use it as their second factor lose it; with enforced two-factor authentication they have to set up another factor at their next login.
+
+```bash
+occ twofactorauth:gateway:remove signal
+```
+
+The command shows how many instances and users are affected and asks before it removes anything. Without a terminal, for example in a script, it refuses unless you add `--force`.
+
+Settings you tuned outside the gateway's fields, such as the GoWhatsApp health thresholds, are kept.
+
+Deleting the last instance of a gateway in **Administration settings -> Security** removes the gateway the same way. The settings warn before you delete it. Only full administrators can delete the last instance, because it affects all users; delegated administrators can create, edit and delete the other instances.
+
+If you removed a gateway with an older version of the app, its users still have it enabled. Run the command above again to clean this up.
+
 [User Documentation]: https://nextcloud-twofactor-gateway.readthedocs.io/en/latest/User%20Documentation/
 [mod_rest]: https://modules.prosody.im/mod_rest.html
 [mod_post_msg]: https://modules.prosody.im/mod_post_msg

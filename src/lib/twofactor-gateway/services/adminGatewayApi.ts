@@ -21,6 +21,11 @@ import {
 	type GatewayAdminSnapshot,
 } from './gatewayAdminSnapshot.ts'
 
+/** Message and flags the server sent with a failed OCS request, empty if none. */
+export function ocsErrorData(err: unknown): { message?: string, needsPurge?: boolean } {
+	return (err as { response?: { data?: { ocs?: { data?: { message?: string, needsPurge?: boolean } } } } })?.response?.data?.ocs?.data ?? {}
+}
+
 function ocsData<T>(response: { data: unknown }): T {
 	const d = response.data as Record<string, Record<string, T>>
 	if (d?.ocs?.data) {
@@ -107,12 +112,13 @@ export async function updateInstance(
 	return normalizeGatewayInstance(instance, gatewayId)
 }
 
-export async function deleteInstance(gatewayId: string, instanceId: string): Promise<void> {
+export async function deleteInstance(gatewayId: string, instanceId: string, purge = false): Promise<void> {
 	await axios.delete(
 		generateOcsUrl('/apps/twofactor_gateway/admin/gateways/{gateway}/instances/{instanceId}', {
 			gateway: gatewayId,
 			instanceId,
 		}),
+		purge ? { params: { purge: true } } : undefined,
 	)
 }
 

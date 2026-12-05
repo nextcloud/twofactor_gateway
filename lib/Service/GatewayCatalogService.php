@@ -23,6 +23,7 @@ class GatewayCatalogService {
 		private GatewayConfigService $configService,
 		private GatewayInstanceViewFactory $gatewayInstanceViewFactory,
 		private GatewayPermissionService $gatewayPermissionService,
+		private GatewayInstanceRegistry $gatewayInstanceRegistry,
 	) {
 	}
 
@@ -39,15 +40,30 @@ class GatewayCatalogService {
 		$scope = $this->gatewayPermissionService->resolveViewScope($actor);
 		$instances = $this->gatewayPermissionService->filterVisibleInstances($actor, $this->configService->listInstances($gateway));
 
-		return $this->gatewayInstanceViewFactory->createGatewayEntry($gateway, $instances, $scope);
+		$entry = $this->gatewayInstanceViewFactory->createGatewayEntry($gateway, $instances, $scope);
+		if ($scope === GatewayViewScope::ADMIN && is_array($entry['instances'] ?? null)) {
+			// Only full admins may delete the last instance, which removes the gateway
+			// for all users; counted over all instances of the gateway.
+			$isLast = $this->isLastInstance($gateway);
+			$entry['instances'] = array_map(static fn (array $instance): array => [...$instance, 'isLastInstance' => $isLast], $entry['instances']);
+		}
+		return $entry;
 	}
 
 	/**
 	 * @param GatewayInstanceArray $instance
-	 * @return GatewayInstanceViewArray
+	 * @return array<string, mixed> GatewayInstanceViewArray, for full admins with isLastInstance
 	 */
 	public function createInstanceView(?IUser $actor, IGateway $gateway, array $instance): array {
 		$scope = $this->gatewayPermissionService->resolveViewScope($actor);
-		return $this->gatewayInstanceViewFactory->createInstanceView($gateway, $instance, $scope);
+		$view = $this->gatewayInstanceViewFactory->createInstanceView($gateway, $instance, $scope);
+		if ($scope === GatewayViewScope::ADMIN) {
+			$view['isLastInstance'] = $this->isLastInstance($gateway);
+		}
+		return $view;
+	}
+
+	private function isLastInstance(IGateway $gateway): bool {
+		return $this->gatewayInstanceRegistry->countInstances(GatewayInstanceRegistry::gatewayOf($gateway->getProviderId())) <= 1;
 	}
 }
