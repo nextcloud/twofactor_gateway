@@ -23,6 +23,7 @@ export interface GatewayInstance {
 	isComplete: boolean
 	groupIds: string[]
 	priority: number
+	isLastInstance?: boolean
 }
 
 export interface GatewayGroup {
@@ -97,5 +98,6 @@ export function normalizeGatewayInstance(instance: GatewayInstancePayload, fallb
 		isComplete: instance.isComplete,
 		groupIds: Array.isArray(instance.groupIds) ? instance.groupIds : [],
 		priority: typeof instance.priority === 'number' ? instance.priority : 0,
+		isLastInstance: instance.isLastInstance,
 	}
 }

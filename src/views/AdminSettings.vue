@@ -119,12 +119,12 @@
 			:name="t('twofactor_gateway', 'Delete instance')"
 			:open="showDeleteDialog"
 			:message="deleteConfirmMessage"
-			@update:open="showDeleteDialog = $event">
+			@update:open="showDeleteDialog = deleting || $event">
 			<template #actions>
-				<NcButton @click="showDeleteDialog = false">
+				<NcButton :disabled="deleting" @click="showDeleteDialog = false">
 					{{ t('twofactor_gateway', 'Cancel') }}
 				</NcButton>
-				<NcButton type="error" :disabled="deleting" @click="doDelete">
+				<NcButton v-if="!deleteError" type="error" :disabled="deleting" @click="doDelete">
 					<template #icon>
 						<NcLoadingIcon v-if="deleting" :size="20" />
 					</template>
@@ -335,6 +335,7 @@ import {
 	buildPriorityUpdates,
 	findFlatInstanceEntry,
 	mergeOrderKeys,
+	ocsErrorData,
 	orderInstances,
 	resolveGatewayAdminAllowedActions,
 	useGatewayAdminApi,
@@ -431,6 +432,8 @@ export default defineComponent({
 			showDeleteDialog: false,
 			pendingDelete: null as FlatInstanceEntry | null,
 			deleting: false,
+			deleteError: '',
+			purgeConfirmed: false,
 		}
 	},
 
@@ -456,10 +459,20 @@ export default defineComponent({
 		},
 
 		deleteConfirmMessage(): string {
-			return t(
+			if (this.deleteError) {
+				return this.deleteError
+			}
+			const message = t(
 				'twofactor_gateway',
 				'Are you sure you want to delete the instance "{label}"? This action cannot be undone.',
 				{ label: this.pendingDelete?.instance.label ?? '' },
+			)
+			if (!this.purgeConfirmed) {
+				return message
+			}
+			return message + ' ' + t(
+				'twofactor_gateway',
+				'It is the last instance of this gateway: all users who set up this gateway lose it as a second factor.',
 			)
 		},
 
@@ -588,26 +601,39 @@ export default defineComponent({
 		},
 
 		confirmDelete(item: FlatInstanceEntry) {
-			if (!this.effectiveAllowedActions.canDeleteInstances) {
+			if (this.deleting || !this.effectiveAllowedActions.canDeleteInstances) {
 				return
 			}
 
 			this.pendingDelete = item
+			this.deleteError = ''
+			// The warning in the dialog is the confirmation for the last instance.
+			this.purgeConfirmed = item.instance.isLastInstance === true
 			this.showDeleteDialog = true
 		},
 
 		async doDelete() {
-			if (!this.effectiveAllowedActions.canDeleteInstances || !this.pendingDelete) {
+			if (this.deleting || !this.effectiveAllowedActions.canDeleteInstances || !this.pendingDelete) {
 				return
 			}
 			this.deleting = true
+			this.deleteError = ''
 			try {
-				await this.gatewayAdminApi.deleteInstance(this.pendingDelete.gatewayId, this.pendingDelete.instance.id)
+				await this.gatewayAdminApi.deleteInstance(this.pendingDelete.gatewayId, this.pendingDelete.instance.id, this.purgeConfirmed)
 				this.showDeleteDialog = false
 				this.pendingDelete = null
 				await this.loadGateways()
 			} catch (err) {
 				console.error('Failed to delete gateway instance', err)
+				const data = ocsErrorData(err)
+				if (data.needsPurge) {
+					// It became the last instance meanwhile: show the warning and let the admin confirm.
+					this.purgeConfirmed = true
+				} else {
+					this.deleteError = data.message || t('twofactor_gateway', 'The instance could not be deleted.')
+				}
+				// The server state may differ from the list shown, so reload it.
+				await this.loadGateways().catch((reloadErr: unknown) => console.error('Failed to reload gateways', reloadErr))
 			} finally {
 				this.deleting = false
 			}
