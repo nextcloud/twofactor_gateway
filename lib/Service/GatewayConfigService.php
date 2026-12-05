@@ -302,12 +302,13 @@ class GatewayConfigService {
 	 * service reads it: the first one marked default, else the first one.
 	 */
 	public static function defaultInstanceId(string $rawRegistry): string {
-		foreach (self::normalizeRegistryDefaults(GatewayInstanceRegistry::decodeRegistry($rawRegistry)) as $meta) {
-			if ($meta['default']) {
-				return trim((string)($meta['id'] ?? ''));
+		$registry = GatewayInstanceRegistry::decodeRegistry($rawRegistry);
+		foreach ($registry as $meta) {
+			if ((bool)($meta['default'] ?? false)) {
+				return trim($meta['id']);
 			}
 		}
-		return '';
+		return trim($registry[0]['id'] ?? '');
 	}
 
 	public static function registryKey(string $gatewayId): string {

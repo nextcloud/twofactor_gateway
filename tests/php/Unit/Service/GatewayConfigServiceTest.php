@@ -332,6 +332,15 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->service->deleteInstance($gateway, 'nonexistent');
 	}
 
+	public function testDefaultInstanceIdUsesFirstValidDefaultOrFallsBackToFirstInstance(): void {
+		$this->assertSame('', GatewayConfigService::defaultInstanceId('invalid json'));
+		$this->assertSame('', GatewayConfigService::defaultInstanceId('[{"id":""}]'));
+		$this->assertSame('first', GatewayConfigService::defaultInstanceId('[{"id":"first"},{"id":"second","default":false}]'));
+		$this->assertSame('second', GatewayConfigService::defaultInstanceId('[{"id":"first","default":false},{"id":"second","default":true},{"id":"third","default":true}]'));
+		$this->assertSame('valid', GatewayConfigService::defaultInstanceId('[{"id":"","default":true},{"id":"valid"}]'));
+		$this->assertSame('first', GatewayConfigService::defaultInstanceId('[{"id":"first","default":false},{"id":"first","default":true},{"id":"second"}]'));
+	}
+
 	public function testSetDefaultInstanceUpdatesDefaultFlag(): void {
 		$gateway = $this->makeGatewayMock('sms', 'SMS', [
 			['field' => 'url', 'prompt' => 'URL'],
