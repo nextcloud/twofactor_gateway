@@ -23,11 +23,12 @@ class AdminSettings implements IDelegatedSettings {
 	}
 
 	/**
-	 * Restrict delegated AppConfig access to instance registries and per-instance fields.
+	 * Restrict delegated AppConfig access to per-instance fields.
 	 *
-	 * The admin UI manages gateway instances through dedicated OCS endpoints. It only
-	 * needs access to the instance registry namespace and the per-instance field keys
-	 * used by the multi-instance storage model.
+	 * The admin UI manages gateway instances through dedicated OCS endpoints.
+	 * Instance registries (`instances:<gateway>`) are not delegated: writing them
+	 * directly would add or remove instances without the purge of users' data
+	 * that deleting the last instance through the OCS endpoint performs.
 	 *
 	 * Legacy single-instance keys such as `telegram_provider_name` or operational keys
 	 * such as `gowhatsapp_webhook_secret` remain server-side only and must not be
@@ -37,7 +38,6 @@ class AdminSettings implements IDelegatedSettings {
 	 */
 	private function getAuthorizedConfigPatterns(): array {
 		return [
-			'/^instances:[^:]+$/',
 			'/^[a-z0-9_]+:[a-f0-9]{16}:[a-z0-9_]+$/',
 		];
 	}

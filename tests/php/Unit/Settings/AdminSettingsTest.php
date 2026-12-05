@@ -78,7 +78,7 @@ class AdminSettingsTest extends TestCase {
 	 * @return iterable<string, array{0: string, 1: bool}>
 	 */
 	public static function authorizedKeyProvider(): iterable {
-		yield 'allows gateway registry keys' => ['instances:telegram', true];
+		yield 'blocks gateway registry keys (written through the admin API only)' => ['instances:telegram', false];
 		yield 'allows per-instance selector field keys' => ['telegram:a1b2c3d4e5f60708:provider', true];
 		yield 'allows per-instance secret field keys' => ['telegram:a1b2c3d4e5f60708:api_hash', true];
 		yield 'denies per-instance keys with invalid id shape' => ['telegram:abc123:provider', false];
