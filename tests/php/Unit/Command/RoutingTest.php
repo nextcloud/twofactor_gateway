@@ -13,6 +13,7 @@ use OCA\TwoFactorGateway\Command\Routing;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCP\IGroupManager;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
@@ -72,6 +73,11 @@ class RoutingTest extends TestCase {
 			->method('listInstances')
 			->with($this->gateway)
 			->willReturn([$instance]);
+		$this->configService->method('getInstance')->with($this->gateway, 'instance-1')->willReturn([
+			...$instance,
+			'label' => 'Renamed concurrently',
+			'config' => ['base_url' => 'https://changed.example.com'],
+		]);
 		$this->groupManager
 			->method('search')
 			->with('')
@@ -82,8 +88,8 @@ class RoutingTest extends TestCase {
 			->with(
 				$this->gateway,
 				'instance-1',
-				'Default',
-				['base_url' => 'https://sms.example.com'],
+				'Renamed concurrently',
+				[],
 				$expectedGroupIds,
 				(int)$priority,
 			)
@@ -93,7 +99,7 @@ class RoutingTest extends TestCase {
 				'priority' => (int)$priority,
 			]);
 
-		$command = new Routing($this->gatewayFactory, $this->configService, $this->groupManager);
+		$command = new Routing($this->gatewayFactory, $this->configService, $this->groupManager, $this->gatewayLock());
 		$input = new ArrayInput([
 			'gateway' => 'sms',
 			'instance' => 'instance-1',
@@ -132,7 +138,7 @@ class RoutingTest extends TestCase {
 			->expects($this->never())
 			->method('search');
 
-		$command = new Routing($this->gatewayFactory, $this->configService, $this->groupManager);
+		$command = new Routing($this->gatewayFactory, $this->configService, $this->groupManager, $this->gatewayLock());
 		$input = new ArrayInput([
 			'gateway' => 'sms',
 			'instance' => 'instance-1',
@@ -174,7 +180,7 @@ class RoutingTest extends TestCase {
 			->expects($this->never())
 			->method('updateInstance');
 
-		$command = new Routing($this->gatewayFactory, $this->configService, $this->groupManager);
+		$command = new Routing($this->gatewayFactory, $this->configService, $this->groupManager, $this->gatewayLock());
 		$input = new ArrayInput([
 			'gateway' => 'sms',
 			'instance' => 'instance-1',
@@ -236,5 +242,10 @@ class RoutingTest extends TestCase {
 				return $this->groupId;
 			}
 		};
+	}
+	private function gatewayLock(): GatewayLock {
+		$lock = $this->createStub(GatewayLock::class);
+		$lock->method('run')->willReturnCallback(static fn (string $name, callable $callback): mixed => $callback());
+		return $lock;
 	}
 }

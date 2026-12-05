@@ -83,6 +83,59 @@ class GatewayConfigService {
 		return array_values(array_map(fn (array $meta) => $this->buildInstanceRecord($gateway, $meta), $registry));
 	}
 
+	/** As refreshCompleteness(), for the gateway and each catalog driver registry. */
+	public function refreshCompletenessWithDrivers(IGateway $gateway): void {
+		foreach (GatewayInstanceRegistry::registryIds($gateway->getProviderId()) as $id) {
+			try {
+				$owner = $id === $gateway->getProviderId() ? $gateway : $this->gatewayFactory->get($id);
+			} catch (\Throwable) {
+				// A driver that cannot be loaded keeps its stored flags; the others are still refreshed.
+				continue;
+			}
+			if (!$owner instanceof IGateway) {
+				continue;
+			}
+			$this->refreshCompleteness($owner);
+		}
+	}
+
+	/**
+	 * Store in each registry record whether the instance is complete, so the
+	 * visibility check at app registration can tell without the gateway
+	 * services (GatewayInstanceRegistry::isConfigured()).
+	 */
+	private function refreshCompleteness(IGateway $gateway): void {
+		$gatewayId = $gateway->getProviderId();
+		try {
+			$gateway->getSettings();
+			if ($gateway instanceof IProviderCatalogGateway) {
+				$gateway->getProviderCatalog();
+			}
+		} catch (\Throwable) {
+			// Fails for every instance alike (e.g. Telegram whose default instance has an
+			// unknown driver), so it says nothing about each one: keep the stored flags.
+			return;
+		}
+		$registry = $this->loadRegistry($gatewayId);
+		$changed = false;
+		foreach ($registry as &$meta) {
+			try {
+				$complete = $this->buildInstanceRecord($gateway, $meta)['isComplete'];
+			} catch (\Throwable) {
+				// Only this instance fails, e.g. its stored values break the driver: it cannot send.
+				$complete = false;
+			}
+			if (($meta['complete'] ?? null) !== $complete) {
+				$meta['complete'] = $complete;
+				$changed = true;
+			}
+		}
+		unset($meta);
+		if ($changed) {
+			$this->saveRegistry($gatewayId, $registry);
+		}
+	}
+
 	/**
 	 * Return a single named instance.
 	 *
@@ -121,10 +174,12 @@ class GatewayConfigService {
 			'priority' => $this->normalizePriority($priority),
 			'createdByUserId' => $this->normalizeCreatedByUserId($createdByUserId),
 		];
+		$record = $this->buildInstanceRecord($gateway, $meta);
+		$meta['complete'] = $record['isComplete'];
 		$registry[] = $meta;
 		$this->saveRegistry($gatewayId, $registry);
 
-		return $this->buildInstanceRecord($gateway, $meta);
+		return $record;
 	}
 
 	/**
@@ -141,7 +196,7 @@ class GatewayConfigService {
 		$registry = $this->loadRegistry($gatewayId);
 		$existingRecord = $this->getInstance($gateway, $instanceId);
 
-		$updated = false;
+		$record = null;
 		foreach ($registry as &$meta) {
 			if ($meta['id'] === $instanceId) {
 				$meta['label'] = $label;
@@ -149,28 +204,26 @@ class GatewayConfigService {
 				$meta['priority'] = $this->normalizePriority($priority);
 				$this->storeFieldValues($gatewayId, $instanceId, $gateway, $config);
 				$this->deleteObsoleteFieldValues($gatewayId, $instanceId, $gateway, $existingRecord, $config);
-				$updated = true;
+				$record = $this->buildInstanceRecord($gateway, $meta);
+				$meta['complete'] = $record['isComplete'];
 				break;
 			}
 		}
 		unset($meta);
 
-		if (!$updated) {
+		if ($record === null) {
 			throw new GatewayInstanceNotFoundException($gatewayId, $instanceId);
 		}
 
 		$this->saveRegistry($gatewayId, $registry);
-
-		return $this->getInstance($gateway, $instanceId);
+		return $record;
 	}
 
 	/**
 	 * Delete an instance.
 	 *
-	 * If the deleted instance was the default and another instance exists, the
-	 * registry may temporarily have no default until it is loaded again.
-	 * During the next load, registry normalization assigns a default instance
-	 * when the registry is non-empty.
+	 * The registry is saved normalised: if the deleted instance was the
+	 * default, the first remaining one becomes the default.
 	 *
 	 * @throws GatewayInstanceNotFoundException
 	 */
@@ -192,6 +245,7 @@ class GatewayConfigService {
 		}
 
 		$this->deleteFieldValues($gatewayId, $instanceId, $gateway);
+		$registry = self::normalizeRegistryDefaults($registry);
 		$this->saveRegistry($gatewayId, $registry);
 	}
 
@@ -243,70 +297,60 @@ class GatewayConfigService {
 		return true;
 	}
 
-	private function registryKey(string $gatewayId): string {
+	/**
+	 * Id of the default instance in a stored registry, normalised as the
+	 * service reads it: the first one marked default, else the first one.
+	 */
+	public static function defaultInstanceId(string $rawRegistry): string {
+		$registry = GatewayInstanceRegistry::decodeRegistry($rawRegistry);
+		foreach ($registry as $meta) {
+			if ((bool)($meta['default'] ?? false)) {
+				return trim($meta['id']);
+			}
+		}
+		return trim($registry[0]['id'] ?? '');
+	}
+
+	public static function registryKey(string $gatewayId): string {
 		return 'instances:' . $gatewayId;
 	}
 
 	/**
-	 * @return list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}>
+	 * @return list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string, complete?: bool}>
 	 */
 	private function loadRegistry(string $gatewayId): array {
 		$raw = $this->appConfig->getValueString(Application::APP_ID, $this->registryKey($gatewayId), '[]');
-		$data = json_decode($raw, true);
-		if (!is_array($data)) {
-			return [];
-		}
-		/** @var list<array{id: string, label: string, default: bool, createdAt: string, createdByUserId?: ?string}> */
-		$result = array_values($data);
-		[$normalized, $changed] = $this->normalizeRegistryDefaults($result);
-		if ($changed) {
-			$this->saveRegistry($gatewayId, $normalized);
-		}
+		/** @var list<array{id: string, label: string, default: bool, createdAt: string, createdByUserId?: ?string, complete?: bool}> */
+		$result = GatewayInstanceRegistry::decodeRegistry($raw);
+		// Normalised in memory only: readers (login routing, admin list) run
+		// without the gateway lock and must not write. Writers save it normalised.
+		$normalized = self::normalizeRegistryDefaults($result);
 		return $normalized;
 	}
 
 	/**
-	 * @param list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}> $registry
-	 * @return array{0: list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}>, 1: bool}
+	 * @param list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string, complete?: bool}> $registry
+	 * @return list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string, complete?: bool}>
 	 */
-	private function normalizeRegistryDefaults(array $registry): array {
+	private static function normalizeRegistryDefaults(array $registry): array {
 		if ($registry === []) {
-			return [$registry, false];
+			return $registry;
 		}
-
-		$normalized = [];
-		$changed = false;
 		$hasDefault = false;
-
-		foreach ($registry as $meta) {
-			$isDefault = (bool)($meta['default'] ?? false);
-			if ($isDefault) {
-				if ($hasDefault) {
-					$isDefault = false;
-					$changed = true;
-				} else {
-					$hasDefault = true;
-				}
-			}
-
-			if (($meta['default'] ?? false) !== $isDefault) {
-				$changed = true;
-			}
-
-			$meta['default'] = $isDefault;
-			$normalized[] = $meta;
+		foreach ($registry as $i => $meta) {
+			$isDefault = !$hasDefault && (bool)($meta['default'] ?? false);
+			$hasDefault = $hasDefault || $isDefault;
+			$registry[$i]['default'] = $isDefault;
 		}
-
+		$registry = array_values($registry);
 		if (!$hasDefault) {
-			$normalized[0]['default'] = true;
-			$changed = true;
+			$registry[0]['default'] = true;
 		}
-
-		return [$normalized, $changed];
+		return $registry;
 	}
 
 	/**
-	 * @param list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string}> $registry
+	 * @param list<array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string, complete?: bool}> $registry
 	 */
 	private function saveRegistry(string $gatewayId, array $registry): void {
 		$this->appConfig->setValueString(Application::APP_ID, $this->registryKey($gatewayId), json_encode(array_values($registry), JSON_THROW_ON_ERROR));
@@ -506,7 +550,7 @@ class GatewayConfigService {
 	}
 
 	/**
-	 * @param array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string} $meta
+	 * @param array{id: string, label: string, default: bool, createdAt: string, groupIds?: list<string>, priority?: int, createdByUserId?: ?string, complete?: bool} $meta
 	 * @return array{id: string, label: string, default: bool, createdAt: string, config: array<string, string>, isComplete: bool, groupIds: list<string>, priority: int, createdByUserId: ?string}
 	 */
 	private function buildInstanceRecord(IGateway $gateway, array $meta): array {
@@ -611,6 +655,10 @@ class GatewayConfigService {
 
 	/** @param array<string, string> $config */
 	private function isInstanceComplete(Settings $settings, array $config): bool {
+		// No fields: the driver could not be resolved, so nothing can be sent.
+		if ($settings->fields === []) {
+			return false;
+		}
 		foreach ($settings->fields as $field) {
 			if ($field->optional) {
 				continue;

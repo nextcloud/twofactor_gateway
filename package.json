@@ -1,6 +1,6 @@
 {
   "name": "twofactor_gateway",
-  "version": "5.1.1",
+  "version": "5.1.2",
   "description": "A two-factor auth provider for Nextcloud",
   "type": "module",
   "scripts": {
@@ -44,6 +44,7 @@
     "@nextcloud/stylelint-config": "^3.2.2",
     "@nextcloud/vite-config": "^2.5.2",
     "@playwright/test": "^1.63.0",
+    "@stylistic/eslint-plugin": "2.13.0",
     "@typescript-eslint/eslint-plugin": "^8.60.1",
     "@typescript-eslint/parser": "^8.61.0",
     "@vitejs/plugin-vue": "^6.0.7",

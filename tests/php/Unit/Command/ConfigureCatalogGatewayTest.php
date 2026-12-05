@@ -19,6 +19,7 @@ use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Settings;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCP\Http\Client\IClientService;
 use OCP\IAppConfig;
 use OCP\IL10N;
@@ -85,7 +86,7 @@ class ConfigureCatalogGatewayTest extends TestCase {
 			$this->assertSame('telegram_bot', $instances[0]['config']['provider']);
 			$this->assertSame('synthetic-token', $instances[0]['config']['token']);
 		});
-		$tester = new CommandTester(new Configure($factory, $sync, $config));
+		$tester = new CommandTester(new Configure($factory, $sync, $config, $this->gatewayLock()));
 		$tester->setInputs(['0', 'synthetic-token']);
 		$this->assertSame(0, $tester->execute(['gateway' => 'telegram']));
 		$instances = $config->listInstances($gateway);
@@ -105,10 +106,15 @@ class ConfigureCatalogGatewayTest extends TestCase {
 		$client->expects($this->once())->method('cliConfigure')->willReturn(7);
 		$sync = $this->createMock(GatewayConfigurationSyncService::class);
 		$sync->expects($this->never())->method('syncAfterConfigurationChange');
-		$tester = new CommandTester(new Configure($factory, $sync, $config));
+		$tester = new CommandTester(new Configure($factory, $sync, $config, $this->gatewayLock()));
 		$tester->setInputs(['1']);
 		$this->assertSame(7, $tester->execute(['gateway' => 'telegram']));
 		$this->assertArrayNotHasKey('instances:telegram', $this->store);
 		$this->assertArrayNotHasKey('telegram_provider_name', $this->store);
+	}
+	private function gatewayLock(): GatewayLock {
+		$lock = $this->createStub(GatewayLock::class);
+		$lock->method('run')->willReturnCallback(static fn (string $name, callable $callback): mixed => $callback());
+		return $lock;
 	}
 }

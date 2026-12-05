@@ -9,11 +9,13 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Command;
 
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\InvalidProviderException;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputArgument;
@@ -29,6 +31,7 @@ class Configure extends Command {
 		private Factory $gatewayFactory,
 		private GatewayConfigurationSyncService $gatewayConfigurationSyncService,
 		private GatewayConfigService $configService,
+		private GatewayLock $gatewayLock,
 	) {
 		parent::__construct('twofactorauth:gateway:configure');
 		$this->setDescription('Configure a gateway for sending messages');
@@ -73,14 +76,28 @@ class Configure extends Command {
 			$gateway = $this->gateways[$gatewayName];
 		}
 
+		try {
+			$result = $this->gatewayLock->run($gateway->getProviderId(), fn (): int => $this->configureInstance($gateway, $input, $output));
+		} catch (GatewayBusyException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return Command::FAILURE;
+		} catch (InvalidProviderException) {
+			$output->writeln("<error>Invalid gateway $gatewayName</error>");
+			return Command::FAILURE;
+		}
+
+		if ($result === Command::SUCCESS) {
+			$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gateway);
+		}
+		return $result;
+	}
+
+	private function configureInstance(AGateway $gateway, InputInterface $input, OutputInterface $output): int {
 		$existingDefaultId = $this->findDefaultInstanceId($gateway);
 
-		try {
-			$result = $gateway->cliConfigure($input, $output);
-		} catch (InvalidProviderException $e) {
-			$output->writeln("<error>Invalid gateway $gatewayName</error>");
-			return 1;
-		}
+		$result = $gateway->cliConfigure($input, $output);
+		// Settings were cached before the prompts; SMS may have a new driver now.
+		$gateway->resetSettings();
 
 		if ($result !== Command::SUCCESS) {
 			return $result;
@@ -101,8 +118,8 @@ class Configure extends Command {
 		} else {
 			$this->configService->createInstance($gateway, 'Default', $config);
 		}
-
-		$this->gatewayConfigurationSyncService->syncAfterConfigurationChange($gateway);
+		// A new driver (SMS, Telegram) can change which of the other instances are complete.
+		$this->configService->refreshCompletenessWithDrivers($gateway);
 
 		return Command::SUCCESS;
 	}
