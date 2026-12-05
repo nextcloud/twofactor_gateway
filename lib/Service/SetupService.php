@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Service;
 
 use Exception;
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\IdentifierMissingException;
 use OCA\TwoFactorGateway\Exception\InvalidProviderException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
@@ -35,6 +36,8 @@ class SetupService {
 		private GatewayDispatchService $gatewayDispatchService,
 		private LoggerInterface $logger,
 		private GatewayInstanceRegistry $instanceRegistry,
+		private GatewayLock $gatewayLock,
+		private GatewayRuntimeAvailabilityService $availability,
 	) {
 	}
 
@@ -90,25 +93,35 @@ class SetupService {
 	}
 
 	public function finishSetup(IUser $user, string $gatewayName, string $token): State {
+		// Reject arbitrary gateway names before acquiring a lock.
 		$provider = $this->resolveProvider($gatewayName);
-		$this->assertConfigured($gatewayName);
-		$state = $this->stateStorage->get($user, $gatewayName);
-		if (is_null($state->getVerificationCode())) {
-			throw new VerificationException($this->l10n->t('no verification code set'));
-		}
-
-		if ($state->getVerificationCode() !== $token) {
-			throw new VerificationException($this->l10n->t('verification token mismatch'));
-		}
-
-		$this->providerRegistry->enableProviderFor($provider, $user);
-
 		try {
-			return $this->stateStorage->persist(
-				$state->verify()
-			);
-		} catch (Exception $e) {
-			throw new VerificationException($e->getMessage());
+			return $this->gatewayLock->run($gatewayName, function () use ($user, $gatewayName, $token, $provider): State {
+				$this->assertConfigured($gatewayName);
+				if (!$this->availability->isAvailableForUser($user, $gatewayName)) {
+					throw new VerificationException($this->l10n->t('This gateway is not available for your account'));
+				}
+				$state = $this->stateStorage->get($user, $gatewayName);
+				if (is_null($state->getVerificationCode())) {
+					throw new VerificationException($this->l10n->t('no verification code set'));
+				}
+
+				if ($state->getVerificationCode() !== $token) {
+					throw new VerificationException($this->l10n->t('verification token mismatch'));
+				}
+
+				$this->providerRegistry->enableProviderFor($provider, $user);
+
+				try {
+					return $this->stateStorage->persist(
+						$state->verify()
+					);
+				} catch (Exception $e) {
+					throw new VerificationException($e->getMessage());
+				}
+			});
+		} catch (GatewayBusyException $e) {
+			throw new VerificationException($this->l10n->t('The gateway configuration is temporarily unavailable. Please try again.'), 0, $e);
 		}
 	}
 

@@ -661,7 +661,7 @@ Select `sipgate` and enter:
 
 Users are offered a gateway in the two-factor setup and in their security settings only if it has at least one complete instance: every required field of the gateway or its selected driver has a value. Saving the only instance of a gateway incomplete hides the gateway at once, also for users who already use it; they cannot log in with it until the instance is complete again.
 
-Every app upgrade checks this again, since a new version can add required fields. A gateway without any instance that is configured the old way gets an instance from that configuration. If a gateway users have set up is not configured, the upgrade output names it with the number of users; configure it again, or remove it with `occ twofactorauth:gateway:remove`.
+Every app upgrade checks this again, since a new version can add required fields. A gateway without any instance that is configured the old way gets an instance from that configuration. If a gateway users have set up is not configured, the upgrade output names it with the number of users; configure it again, or remove it with `occ twofactorauth:gateway:remove`. If the gateway lock or registry freshness check fails during an upgrade, preparation is deferred without changing the instance registry or user data. The gateway stays registered to preserve existing factors. Resolve the reported error, enable file locking if necessary, and run `occ maintenance:repair` to complete preparation.
 
 ## Removing a gateway
 
@@ -682,7 +682,7 @@ If you removed a gateway with an older version of the app, its users still have 
 
 ## Concurrent administrative changes
 
-Creating, editing, changing the default, routing and removing gateway instances through the administration API and gateway OCC commands use the same exclusive lock per gateway (including its catalog drivers). Nextcloud file locking must be enabled. If the lock is busy, or if the instance registry read from the cache does not match the database, retry the operation; the API returns HTTP 409. Interactive OCC configuration holds the lock while the driver is being configured. Session synchronization runs after the lock is released.
+Creating, editing, changing the default, routing and removing gateway instances through the administration API and gateway OCC commands use the same exclusive lock per gateway (including its catalog drivers). Nextcloud file locking must be enabled. If the lock is busy, or if the instance registry read from the cache does not match the database, retry the operation; the API returns HTTP 409. Interactive OCC configuration holds the lock while the driver is being configured. Session synchronization runs after the lock is released. Confirming a user's second-factor setup also uses this lock and rechecks the gateway's availability for that user. If configuration is temporarily unavailable, the user can retry confirmation.
 
 Use the gateway administration API or gateway OCC commands rather than editing AppConfig keys directly. Direct configuration writes bypass this coordination. The lock protects administrative changes, not a user's simultaneous two-factor setup. It checks the freshness of instance registries, not all individual field values held in Nextcloud's configuration cache.
 

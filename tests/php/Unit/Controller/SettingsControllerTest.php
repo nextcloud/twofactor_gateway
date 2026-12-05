@@ -16,6 +16,7 @@ use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\State;
 use OCA\TwoFactorGateway\Service\GatewayDispatchService;
 use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayRuntimeAvailabilityService;
 use OCA\TwoFactorGateway\Service\SetupService;
 use OCA\TwoFactorGateway\Service\StateStorage;
@@ -62,6 +63,8 @@ class SettingsControllerTest extends TestCase {
 			$dispatch,
 			$this->createStub(LoggerInterface::class),
 			$this->createStub(GatewayInstanceRegistry::class),
+			$this->createStub(GatewayLock::class),
+			$this->createStub(GatewayRuntimeAvailabilityService::class),
 		);
 	}
 
