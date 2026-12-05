@@ -96,7 +96,7 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 			// Strip the port: the origin-bound line expects a bare host
 			$host = preg_replace('/:\d+$/', '', Server::get(IRequest::class)->getServerHost());
 
-			if ($this->gateway->getSettings()->allow_markdown ?? false) {
+			if ($this->gateway->getSettings()->allowMarkdown) {
 				// Unbalanced markdown in the instance name makes Telegram reject the message
 				$name = addcslashes($name, '_*`[');
 				$message = $this->l10n->t('`%1$s` is your Nextcloud authentication code for %2$s', [$secret, $name]);
