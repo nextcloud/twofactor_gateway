@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : " Kaheastmelise autentimise lüüs",
-    "`%s` is your Nextcloud authentication code" : "„%s“ on sinu Nextcloudi autentimiskood",
-    "%s is your Nextcloud authentication code" : "%son sinu Nextcloudi autentimiskood",
     "Message gateway verification" : "Verifitseerimine kasutades sõnumilüüsi",
     "Authenticate via SMS" : "Autendi SMS-i abil",
     "Signal verification" : "Verifitseerimine Signaliga",

@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Lango la vipengele viwili",
-    "`%s` is your Nextcloud authentication code" : "`%s` ni msimbo wako wa uthibitishaji wa Nextcloud",
-    "%s is your Nextcloud authentication code" : "%s ni msimbo wako wa uthibitishaji wa Nextcloud",
     "Message gateway verification" : "Uthibitishaji wa lango la ujumbe",
     "Authenticate via SMS" : "Thibitisha kupitia SMS",
     "Signal verification" : "Uthibitishaji wa mawimbi",

@@ -2,7 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Bi faktoreko atebidea",
-    "%s is your Nextcloud authentication code" : "Zure Nextcloud autentifikazio kodea %s da.",
     "Message gateway verification" : "Mezuaren egiaztaketa",
     "Authenticate via SMS" : "Autentifikatu SMS bidez",
     "Signal verification" : "Signal egiaztapena",

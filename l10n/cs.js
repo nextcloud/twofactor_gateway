@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Brána pro dvouúrovňové ověřování",
-    "`%s` is your Nextcloud authentication code" : "`%s` je váš ověřovací kód pro Nextcloud",
-    "%s is your Nextcloud authentication code" : "%s je váš ověřovací kód pro Nextcloud",
     "Message gateway verification" : "Ověřování brány zpráv",
     "Authenticate via SMS" : "Ověřit prostřednictvím SMS",
     "Signal verification" : "Ověřování prostřednictvím služby Signal",

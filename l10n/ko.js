@@ -2,7 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "2단계 인증 게이트웨이",
-    "%s is your Nextcloud authentication code" : "%s: Nextcloud 인증 코드입니다.",
     "Message gateway verification" : "메시지 게이트웨이 확인",
     "Authenticate via SMS" : "SMS로 인증",
     "Signal verification" : "Signal 인증",

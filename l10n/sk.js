@@ -8,8 +8,6 @@ OC.L10N.register(
     "The gateway configuration changed. Please try again." : "Nastavenia brány sa zmenili. Skúste to znova.",
     "Another change to this gateway is running. Please try again." : "Prebieha iná zmena tejto brány. Skúste to znova.",
     "Two-Factor Gateway" : "Two-Factor Gateway",
-    "`%s` is your Nextcloud authentication code" : "`%s` je váš overovací kód Nextcloudu",
-    "%s is your Nextcloud authentication code" : "%s je váš autentizačný kód Nextcloudu",
     "Message gateway verification" : "Overovanie brány správ",
     "Authenticate via SMS" : "Overiť pomocou SMS",
     "Signal verification" : "Overovanie cez Signal",

@@ -8,8 +8,6 @@ OC.L10N.register(
     "The gateway configuration changed. Please try again." : "The gateway configuration changed. Please try again.",
     "Another change to this gateway is running. Please try again." : "Another change to this gateway is running. Please try again.",
     "Two-Factor Gateway" : "Two-Factor Gateway",
-    "`%s` is your Nextcloud authentication code" : "`%s` is your Nextcloud authentication code",
-    "%s is your Nextcloud authentication code" : "%s is your Nextcloud authentication code",
     "Message gateway verification" : "Message gateway verification",
     "Authenticate via SMS" : "Authenticate via SMS",
     "Signal verification" : "Signal verification",

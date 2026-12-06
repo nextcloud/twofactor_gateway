@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Kétlépcsős hitelesítési átjáró",
-    "`%s` is your Nextcloud authentication code" : "'%s' a Nextcloud-hitelesítőkódja",
-    "%s is your Nextcloud authentication code" : "%s a Nextcloud-hitelesítőkódja",
     "Message gateway verification" : "Üzenetátjáró ellenőrzése",
     "Authenticate via SMS" : "Hitelesítés SMS-sel",
     "Signal verification" : "Signal-ellenőrzés",
