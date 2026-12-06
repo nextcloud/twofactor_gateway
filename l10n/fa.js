@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "دروازه دو مرحله‌ای",
-    "`%s` is your Nextcloud authentication code" : "`%s` کد تأیید نکست‌کلود شما است",
-    "%s is your Nextcloud authentication code" : "%s کد تأیید نکست‌کلود شما است",
     "Message gateway verification" : "تأیید دروازه پیامکی",
     "Authenticate via SMS" : "تأیید هویت از طریق پیامک",
     "Signal verification" : "تأیید سیگنال",

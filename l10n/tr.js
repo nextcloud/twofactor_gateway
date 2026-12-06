@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "İkinci adım aracısı",
-    "`%s` is your Nextcloud authentication code" : "Nextcloud kimlik doğrulama kodunuz: `%s`",
-    "%s is your Nextcloud authentication code" : "Nextcloud doğrulama kodunuz: %s",
     "Message gateway verification" : "İleti aracısı doğrulaması",
     "Authenticate via SMS" : "SMS ile kimlik doğrulama",
     "Signal verification" : "Signal doğrulaması",

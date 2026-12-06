@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "兩步驟驗證閘道",
-    "`%s` is your Nextcloud authentication code" : "`%s` 是您的 Nextcloud 驗證碼",
-    "%s is your Nextcloud authentication code" : "%s 是你的 Nextcloud 驗證碼",
     "Message gateway verification" : "訊息閘道驗證",
     "Authenticate via SMS" : "由簡訊驗證",
     "Signal verification" : "Signal 驗證",

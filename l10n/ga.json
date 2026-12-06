@@ -6,8 +6,6 @@
     "The gateway configuration changed. Please try again." : "Athraíodh cumraíocht an gheata. Bain triail as arís, le do thoil.",
     "Another change to this gateway is running. Please try again." : "Tá athrú eile ar an ngeata seo á chur i bhfeidhm. Bain triail as arís, le do thoil.",
     "Two-Factor Gateway" : "Geata Dhá-Fachtóir",
-    "`%s` is your Nextcloud authentication code" : "Is é `%s` do chód fíordheimhnithe Nextcloud",
-    "%s is your Nextcloud authentication code" : "%s is é do chód fíordheimhnithe Nextcloud",
     "Message gateway verification" : "Fíorú geata teachtaireachta",
     "Authenticate via SMS" : "Fíordheimhniú trí SMS",
     "Signal verification" : "Fíorú comhartha",

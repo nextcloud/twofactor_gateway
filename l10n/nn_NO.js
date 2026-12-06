@@ -2,7 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "To-faktor inngangsport",
-    "%s is your Nextcloud authentication code" : "%ser Nextcloud autorisasjons koden deira",
     "Enabled" : "Aktivert",
     "Disabled" : "Deaktivert",
     "Edit" : "Rediger",
