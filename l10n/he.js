@@ -2,7 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "שער גישה דו־שלבי",
-    "%s is your Nextcloud authentication code" : "%s הוא קוד האימות הבא שלך ב־Nextcloud",
     "Message gateway verification" : "אימות דרך שער הודעות",
     "Authenticate via SMS" : "אימות דרך מסרון",
     "Signal verification" : "אימות ע\"י תוכנת Signal",

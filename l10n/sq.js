@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s është kodi juaj i verifikimit të Nextcloud",
     "Enabled" : "E aktivizuar",
     "Disabled" : "I/E çaktivizuar",
     "Edit" : "Përpuno",

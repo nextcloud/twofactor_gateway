@@ -8,8 +8,6 @@ OC.L10N.register(
     "The gateway configuration changed. Please try again." : "閘道設定已變更。請再試一次。",
     "Another change to this gateway is running. Please try again." : "此閘道正在進行另一項變更。請再試一次。",
     "Two-Factor Gateway" : "雙重認證通訊閘",
-    "`%s` is your Nextcloud authentication code" : "`%s` 是您的 Nextcloud 驗證碼",
-    "%s is your Nextcloud authentication code" : "%s 是你的 Nextcloud 驗證碼",
     "Message gateway verification" : "訊息閘道驗證",
     "Authenticate via SMS" : "透過短訊驗證",
     "Signal verification" : "Signal 驗證",

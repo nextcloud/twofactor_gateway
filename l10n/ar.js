@@ -2,7 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "بوابة التحقق المُثنى",
-    "%s is your Nextcloud authentication code" : "%s هو رمز المصادقة الخاص بنكست كلاود",
     "Message gateway verification" : "التحقّق من بوابة الرسائل Message Gateway",
     "Authenticate via SMS" : "التحقّق عبر الرسائل القصيرة SMS",
     "Signal verification" : "التحقّق من تطبيق Signal",

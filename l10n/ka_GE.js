@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s თქვენი Nextcloud-ის აუტენტიფიკაციის კოდია",
     "Enabled" : "მოქმედია",
     "Disabled" : "არაა მოქმედი",
     "Edit" : "შეცვლა",

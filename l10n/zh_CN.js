@@ -2,7 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "两步验证网关",
-    "%s is your Nextcloud authentication code" : "%s 是您在 Nextcloud 的授权认证代码",
     "Message gateway verification" : "消息网关验证",
     "Authenticate via SMS" : "通过短信认证",
     "Signal verification" : "信号验证",
