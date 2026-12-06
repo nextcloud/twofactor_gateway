@@ -6,8 +6,6 @@
     "The gateway configuration changed. Please try again." : "Gatewayens konfiguration er ændret. Prøv igen.",
     "Another change to this gateway is running. Please try again." : "En anden ændring af denne gateway er i gang. Prøv igen.",
     "Two-Factor Gateway" : "To-faktor-gateway",
-    "`%s` is your Nextcloud authentication code" : "`%s` er din godkendelseskode til Nextcloud",
-    "%s is your Nextcloud authentication code" : "%s er din godkendelseskode til Nextcloud",
     "Message gateway verification" : "Bekræftelse via beskedgateway",
     "Authenticate via SMS" : "Godkend via SMS",
     "Signal verification" : "Bekræftelse via Signal",

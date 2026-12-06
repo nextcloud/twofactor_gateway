@@ -2,7 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Двустепенен шлюз",
-    "%s is your Nextcloud authentication code" : "%s е вашия Nextcloud удостоверителен код",
     "Message gateway verification" : "Потвърждение на шлюза за съобщения",
     "Authenticate via SMS" : "Удостоверяване с SMS",
     "Signal verification" : "Signal удостоверяване",

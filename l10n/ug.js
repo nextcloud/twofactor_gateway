@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "ئىككى ئامىللىق كىرىش ئېغىزى",
-    "`%s` is your Nextcloud authentication code" : "`%s` بولسا سىزنىڭ Nextcloud دەلىللەش كودىڭىز",
-    "%s is your Nextcloud authentication code" : "%s سىزنىڭ Nextcloud دەلىللەش كودىڭىز",
     "Message gateway verification" : "ئۇچۇر دەرۋازىسىنى دەلىللەش",
     "Authenticate via SMS" : "قىسقا ئۇچۇر ئارقىلىق دەلىللەش",
     "Signal verification" : "سىگنال دەلىللەش",
