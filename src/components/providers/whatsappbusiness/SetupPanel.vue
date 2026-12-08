@@ -34,7 +34,7 @@
 		<div v-if="wizardStep === 'phone_selection'" class="modal-field">
 			<label for="wizard-phone-select">{{ t('twofactor_gateway', 'Available phone numbers') }}</label>
 			<select id="wizard-phone-select" v-model="wizardSelectedPhone" class="wizard-select">
-				<!-- TRANSLATORS: Keep U+00A0 before the ellipsis so it cannot wrap onto its own line. -->
+				<!-- TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line. -->
 				<option value="">{{ t('twofactor_gateway', 'Select a phone number\u00A0…') }}</option>
 				<option
 					v-for="phone in wizardPhoneNumbers"
@@ -49,20 +49,20 @@
 
 		<div v-if="wizardStep === 'template_selection'" class="modal-field">
 			<div class="template-heading">
-				<!-- TRANSLATORS: Heading of the WhatsApp Business wizard for choosing a Meta-approved one-time code template. -->
+				<!-- TRANSLATORS Heading of the WhatsApp Business wizard for choosing a Meta-approved one-time code template. -->
 				<h4 id="wizard-template-label">{{ t('twofactor_gateway', 'Select an authentication template') }}</h4>
 				<NcPopover :triggers="['hover', 'focus', 'click']" noFocusTrap>
 					<template #trigger="{ attrs }">
-						<!-- TRANSLATORS: Accessible name of the help button explaining Meta authentication templates. -->
+						<!-- TRANSLATORS Accessible name of the help button explaining Meta authentication templates. -->
 						<NcButton v-bind="attrs" variant="tertiary" :aria-label="t('twofactor_gateway', 'What is an authentication template?')">
 							<template #icon><HelpCircleOutline :size="20" /></template>
 						</NcButton>
 					</template>
-					<!-- TRANSLATORS: Help text about the WhatsApp Cloud API template contract. Copy Code is the name of the supported OTP button type. -->
+					<!-- TRANSLATORS Help text about the WhatsApp Cloud API template contract. Copy Code is the name of the supported OTP button type. -->
 					<p class="template-help">{{ t('twofactor_gateway', 'Authentication templates are approved by Meta to deliver one-time verification codes. This gateway supports a single positional code in the body and a Copy Code button. Other applications can use their own templates independently.') }}</p>
 				</NcPopover>
 			</div>
-			<!-- TRANSLATORS: Shown when discovery returns an empty template catalog; the administrator may restart or configure messaging only. -->
+			<!-- TRANSLATORS Shown when discovery returns an empty template catalog; the administrator may restart or configure messaging only. -->
 			<p v-if="wizardTemplates.length === 0" class="wizard-select-help">{{ t('twofactor_gateway', 'No templates were returned by Meta. Create an approved authentication template and restart discovery, or continue without authentication.') }}</p>
 			<div v-else class="template-options" role="radiogroup" aria-labelledby="wizard-template-label">
 				<div v-for="template in orderedTemplates" :key="templateKey(template)" class="template-option">
@@ -77,7 +77,7 @@
 					</NcCheckboxRadioSwitch>
 					<NcPopover v-if="template.is_selectable !== true" :triggers="['hover', 'focus', 'click']" noFocusTrap>
 						<template #trigger="{ attrs }">
-							<!-- TRANSLATORS: {name} is the identifier of a Meta message template. This is the accessible name of its help button. -->
+							<!-- TRANSLATORS {name} is the identifier of a Meta message template. This is the accessible name of its help button. -->
 							<NcButton v-bind="attrs" variant="tertiary" :aria-label="t('twofactor_gateway', 'Why is {name} incompatible?', { name: template.name })">
 								<template #icon><HelpCircleOutline :size="20" /></template>
 							</NcButton>
@@ -88,9 +88,9 @@
 					</NcPopover>
 				</div>
 			</div>
-			<!-- TRANSLATORS: Hint below the list of WhatsApp Business templates available for authentication. -->
+			<!-- TRANSLATORS Hint below the list of WhatsApp Business templates available for authentication. -->
 			<p class="wizard-select-help">{{ t('twofactor_gateway', 'Only approved, compatible authentication templates can be selected.') }}</p>
-			<!-- TRANSLATORS: Explain that skipping OTP configuration preserves messaging by other apps but disables new authentication setup and OTP tests. -->
+			<!-- TRANSLATORS Explain that skipping OTP configuration preserves messaging by other apps but disables new authentication setup and OTP tests. -->
 			<NcNoteCard type="info">{{ t('twofactor_gateway', 'For application-only messaging, continue without an authentication template. This instance will not be available for new authentication setup or OTP tests.') }}</NcNoteCard>
 		</div>
 
@@ -102,7 +102,7 @@
 					<span class="meta-value">{{ selectedTemplatePreview.name }}</span>
 				</div>
 				<div class="meta-row">
-					<!-- TRANSLATORS: Label for selecting the template's human language (locale), for example pt_BR or en_US. -->
+					<!-- TRANSLATORS Label for selecting the template's human language (locale), for example pt_BR or en_US. -->
 					<span class="meta-label">{{ t('twofactor_gateway', 'Language:') }}</span>
 					<span class="meta-value">{{ selectedTemplatePreview.language }}</span>
 				</div>
@@ -197,7 +197,7 @@
 				variant="secondary"
 				:disabled="wizardLoading"
 				@click="finalizeWizard(true)">
-				<!-- TRANSLATORS: Button to finish WhatsApp Business setup for application messaging only, without a default OTP template. -->
+				<!-- TRANSLATORS Button to finish WhatsApp Business setup for application messaging only, without a default OTP template. -->
 				{{ t('twofactor_gateway', 'Continue without authentication') }}
 			</NcButton>
 
@@ -320,7 +320,7 @@ export default defineComponent({
 
 		startWizardButtonLabel(): string {
 			if (this.wizardLoading) {
-				// TRANSLATORS: Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
+				// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 				return t('twofactor_gateway', 'Starting guided setup\u00A0…')
 			}
 
@@ -337,20 +337,20 @@ export default defineComponent({
 
 		templateRejectionReasons(template: TemplateOption): string[] {
 			const labels: Record<string, string> = {
-				// TRANSLATORS: Reason shown when the Meta template approval status is not APPROVED.
+				// TRANSLATORS Reason shown when the Meta template approval status is not APPROVED.
 				not_approved: t('twofactor_gateway', 'Template is not approved.'),
-				// TRANSLATORS: AUTHENTICATION is the literal Meta Graph API category; keep it unchanged.
+				// TRANSLATORS AUTHENTICATION is the literal Meta Graph API category; keep it unchanged.
 				not_authentication: t('twofactor_gateway', 'Template category must be AUTHENTICATION.'),
-				// TRANSLATORS: Reason shown when the catalog has missing, malformed or unsupported template components.
+				// TRANSLATORS Reason shown when the catalog has missing, malformed or unsupported template components.
 				unsupported_components: t('twofactor_gateway', 'Template contains unsupported or unavailable components.'),
-				// TRANSLATORS: Keep the literal WhatsApp template placeholder {{1}} unchanged; it receives the verification code.
+				// TRANSLATORS Keep the literal WhatsApp template placeholder {{1}} unchanged; it receives the verification code.
 				body_parameters: t('twofactor_gateway', 'Template must contain exactly one positional body variable {{1}}.'),
-				// TRANSLATORS: Reason shown for a template requiring dynamic header or button parameters unsupported by OTP delivery.
+				// TRANSLATORS Reason shown for a template requiring dynamic header or button parameters unsupported by OTP delivery.
 				dynamic_components: t('twofactor_gateway', 'Template requires header or button parameters this gateway cannot send.'),
-				// TRANSLATORS: Copy Code is the Meta OTP button type; index zero refers to the first button in the API payload.
+				// TRANSLATORS Copy Code is the Meta OTP button type; index zero refers to the first button in the API payload.
 				unsupported_otp_button: t('twofactor_gateway', 'Only one Copy Code OTP button at index zero is supported.'),
 			}
-			// TRANSLATORS: Fallback reason when no recognized Meta template incompatibility code is available.
+			// TRANSLATORS Fallback reason when no recognized Meta template incompatibility code is available.
 			const fallback = t('twofactor_gateway', 'Template is not compatible with authentication.')
 			return template.rejection_codes?.length
 				? template.rejection_codes.map((code) => labels[code] ?? fallback)
@@ -443,7 +443,7 @@ export default defineComponent({
 		async startWizard() {
 			this.wizardLoading = true
 			this.wizardMessageType = 'info'
-			// TRANSLATORS: Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
+			// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 			this.wizardMessage = t('twofactor_gateway', 'Initializing WhatsApp Business discovery\u00A0…')
 
 			try {
@@ -495,7 +495,7 @@ export default defineComponent({
 
 			this.wizardLoading = true
 			this.wizardMessageType = 'info'
-			// TRANSLATORS: Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
+			// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 			this.wizardMessage = t('twofactor_gateway', 'Loading approved templates\u00A0…')
 
 			try {
@@ -523,7 +523,7 @@ export default defineComponent({
 
 			this.wizardLoading = true
 			this.wizardMessageType = 'info'
-			// TRANSLATORS: Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
+			// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 			this.wizardMessage = t('twofactor_gateway', 'Finishing setup\u00A0…')
 
 			try {
