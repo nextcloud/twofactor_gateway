@@ -19,6 +19,7 @@
 					{{ instance.isComplete ? t('twofactor_gateway', 'Configured') : t('twofactor_gateway', 'Incomplete') }}
 				</NcChip>
 				<NcChip v-if="requiresAuthenticationTemplate" variant="warning" noClose>
+					<!-- TRANSLATORS: Warning badge on a WhatsApp Business instance that cannot send an administrative one-time password test. -->
 					{{ t('twofactor_gateway', 'Authentication template required for OTP tests') }}
 				</NcChip>
 			</div>

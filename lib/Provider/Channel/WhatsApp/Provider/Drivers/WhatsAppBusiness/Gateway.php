@@ -184,6 +184,7 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 	public function createTestMessage(): array {
 		$config = is_array($this->runtimeConfig) ? $this->runtimeConfig : $this->getConfiguration();
 		if (!$this->supportsAuthentication($config) || strtoupper(trim($config['template_category'] ?? '')) !== 'AUTHENTICATION') {
+			// TRANSLATORS: Administrative OTP test requires an authentication template; application-specific notifications use independent templates.
 			throw new MessageTransmissionException($this->l10n->t('Select an approved WhatsApp authentication template before testing an OTP. Application notifications use their own templates.'));
 		}
 		$code = sprintf('%06d', random_int(0, 999999));
@@ -969,6 +970,7 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 			if (!is_string($name) || trim($name) === ''
 				|| !is_string($language) || trim($language) === ''
 				|| !is_string($category)) {
+				// TRANSLATORS: Error when a calling application overrides a template without providing both its Meta template name and locale.
 				throw new MessageTransmissionException($this->l10n->t('An explicit WhatsApp Business template requires its own name and language.'));
 			}
 			return [trim($name), trim($language), strtoupper(trim($category))];
@@ -978,9 +980,11 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		$name = trim($config['template_name'] ?? '');
 		$language = trim($config['template_language'] ?? '');
 		if ($name === '') {
+			// TRANSLATORS: Keep the literal WhatsApp template placeholder {{1}} unchanged; it receives the verification code.
 			throw new MessageTransmissionException($this->l10n->t('Template name is required for WhatsApp Business. Configure an approved template with body variable {{1}}.'));
 		}
 		if ($language === '') {
+			// TRANSLATORS: Language code is the Meta template locale, for example pt_BR or en_US.
 			throw new MessageTransmissionException($this->l10n->t('Template language code is required for WhatsApp Business.'));
 		}
 		return [$name, $language, strtoupper(trim($config['template_category'] ?? ''))];
