@@ -151,6 +151,8 @@ class AdminGatewayController extends OCSController {
 
 		try {
 			$instance = $this->gatewayInstanceMutationService->createInstance($actor, $gw, $label, $config, $groupIds, $priority);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
 		} catch (GatewayBusyException $e) {
@@ -231,6 +233,8 @@ class AdminGatewayController extends OCSController {
 			return new DataResponse($this->gatewayCatalogService->createInstanceView($actor, $gw, $record));
 		} catch (GatewayInstanceNotFoundException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_NOT_FOUND);
+		} catch (\InvalidArgumentException $e) {
+			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		} catch (GatewayPermissionDeniedException $e) {
 			return new DataResponse(['message' => $e->getMessage()], Http::STATUS_FORBIDDEN);
 		} catch (GatewayBusyException $e) {
