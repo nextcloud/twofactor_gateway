@@ -541,7 +541,7 @@ export default defineComponent({
 		},
 
 		gatewaySetupPanel() {
-			if (this.isEditing) {
+			if (this.isEditing && this.selectedProviderId !== 'whatsappbusiness') {
 				return null
 			}
 
