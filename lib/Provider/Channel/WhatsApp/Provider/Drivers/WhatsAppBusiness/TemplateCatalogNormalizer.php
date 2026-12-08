@@ -13,7 +13,7 @@ namespace OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider\Drivers\WhatsA
 final class TemplateCatalogNormalizer {
 	/**
 	 * @param array<mixed> $rawTemplates
-	 * @return list<array<string, string|bool>>
+	 * @return list<array<string, string|bool|list<string>>>
 	 */
 	public function normalize(array $rawTemplates): array {
 		$templates = [];
@@ -31,7 +31,12 @@ final class TemplateCatalogNormalizer {
 			$status = strtoupper(self::text($rawTemplate['status'] ?? null));
 			$category = strtoupper(self::text($rawTemplate['category'] ?? null));
 			$components = TemplateComponentSummary::fromMeta($rawTemplate['components'] ?? null);
-			$reason = TemplateSelectionPolicy::rejectionReason($status, $category, $components);
+			$codes = TemplateSelectionPolicy::rejectionCodes(
+				$status,
+				$category,
+				$components,
+				strtoupper(self::text($rawTemplate['parameter_format'] ?? null)),
+			);
 
 			$templates[] = [
 				'name' => $name,
@@ -41,10 +46,13 @@ final class TemplateCatalogNormalizer {
 				'body' => $components->body,
 				'header' => $components->header,
 				'footer' => $components->footer,
-				'is_selectable' => $reason === '',
-				'unselectable_reason' => $reason,
+				'is_selectable' => $codes === [],
+				'unselectable_reason' => TemplateSelectionPolicy::describe($codes),
+				'rejection_codes' => $codes,
 			];
 		}
+		usort($templates, static fn (array $a, array $b): int => (int)$b['is_selectable'] <=> (int)$a['is_selectable']
+			?: strcmp($a['name'], $b['name']) ?: strcmp($a['language'], $b['language']));
 		return $templates;
 	}
 

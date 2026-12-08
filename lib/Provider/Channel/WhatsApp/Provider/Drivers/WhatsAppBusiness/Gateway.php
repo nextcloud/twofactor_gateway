@@ -9,14 +9,15 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider\Drivers\WhatsAppBusiness;
 
-use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Provider\FieldType;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
+use OCA\TwoFactorGateway\Provider\Gateway\IAuthenticationGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IConfigurationChangeAwareGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IDefaultInstanceAwareGateway;
+use OCA\TwoFactorGateway\Provider\Gateway\IGatewayConfigurationValidator;
 use OCA\TwoFactorGateway\Provider\Gateway\IInteractiveSetupGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestMessageProvider;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestResultEnricher;
@@ -46,7 +47,7 @@ use Symfony\Component\Console\Question\Question;
  * @method string getTemplateCategory()
  * @method static setTemplateCategory(string $templateCategory)
  */
-class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInteractiveSetupGateway, IDefaultInstanceAwareGateway, ITestResultEnricher, ITestMessageProvider {
+class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInteractiveSetupGateway, IDefaultInstanceAwareGateway, ITestResultEnricher, ITestMessageProvider, IAuthenticationGateway, IGatewayConfigurationValidator {
 	public function __construct(
 		public IAppConfig $appConfig,
 		private IClientService $clientService,
@@ -88,22 +89,31 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
+					field: 'whatsapp_business_account_id',
+					prompt: 'WhatsApp Business account ID:',
+					optional: true,
+					exposure: FieldExposure::DELEGATED,
+				),
+				new FieldDefinition(
 					field: 'template_name',
 					prompt: 'Template name:',
-					helper: 'If set, outbound messages are sent using this approved template. For Two Factor Gateway, keep one body variable {{1}} to receive the verification token/message.',
+					helper: 'Approved authentication template with one positional code parameter and a Copy Code button. Leave empty for application-only messaging.',
+					optional: true,
 					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'template_language',
 					prompt: 'Template language code:',
-					helper: 'Language code used when sending the configured template, e.g. pt_BR or en_US.',
+					helper: 'Language of the authentication template, e.g. pt_BR or en_US.',
+					optional: true,
 					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'template_category',
 					prompt: 'Template category (optional):',
-					helper: 'Detected by the wizard. Use AUTHENTICATION for an approved Copy Code OTP template.',
+					helper: 'Detected from Meta when the authentication template is configured.',
 					optional: true,
+					hidden: true,
 					exposure: FieldExposure::DELEGATED,
 				),
 			],
@@ -122,16 +132,7 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 			throw new MessageTransmissionException($this->l10n->t('Invalid phone number for WhatsApp Business.'));
 		}
 
-		$templateName = $this->resolveTemplateName($extra);
-		if ($templateName === '') {
-			throw new MessageTransmissionException($this->l10n->t('Template name is required for WhatsApp Business. Configure an approved template with body variable {{1}}.'));
-		}
-		$templateLanguage = $this->resolveTemplateLanguage($extra);
-		if ($templateLanguage === '') {
-			throw new MessageTransmissionException($this->l10n->t('Template language code is required for WhatsApp Business.'));
-		}
-
-		$category = $this->resolveTemplateCategory($extra);
+		[$templateName, $templateLanguage, $category] = $this->resolveTemplate($extra);
 		try {
 			$components = (new TemplateMessageBuilder())->build(
 				$message,
@@ -181,8 +182,82 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 
 	#[\Override]
 	public function createTestMessage(): array {
+		$config = is_array($this->runtimeConfig) ? $this->runtimeConfig : $this->getConfiguration();
+		if (!$this->supportsAuthentication($config) || strtoupper(trim($config['template_category'] ?? '')) !== 'AUTHENTICATION') {
+			throw new MessageTransmissionException($this->l10n->t('Select an approved WhatsApp authentication template before testing an OTP. Application notifications use their own templates.'));
+		}
 		$code = sprintf('%06d', random_int(0, 999999));
 		return ['message' => $code, 'extra' => ['code' => $code]];
+	}
+
+	#[\Override]
+	public function supportsAuthentication(array $config): bool {
+		// Preserve legacy authentication configurations until an administrator edits them.
+		return trim($config['template_name'] ?? '') !== '' && trim($config['template_language'] ?? '') !== '';
+	}
+
+	#[\Override]
+	public function validateConfiguration(array $config, array $previous = []): array {
+		$effective = array_replace($previous, $config);
+		// The instance editor deliberately sends an empty secret to retain it.
+		if (trim($effective['access_token'] ?? '') === '' && isset($previous['access_token'])) {
+			$effective['access_token'] = $previous['access_token'];
+		}
+		$fields = ['access_token', 'phone_number_id', 'api_version', 'whatsapp_business_account_id', 'template_name', 'template_language', 'template_category'];
+		$changed = $previous === [];
+		foreach ($fields as $field) {
+			$changed = $changed || ($effective[$field] ?? '') !== ($previous[$field] ?? '');
+		}
+		if (!$changed) {
+			// Unrelated edits must not invalidate legacy configurations.
+			return $config;
+		}
+
+		$name = trim($effective['template_name'] ?? '');
+		$language = trim($effective['template_language'] ?? '');
+		if ($name === '' && $language === '') {
+			$config['template_name'] = '';
+			$config['template_language'] = '';
+			$config['template_category'] = '';
+			return $config;
+		}
+		if ($name === '' || $language === '') {
+			throw new \InvalidArgumentException('Select an approved authentication template and language.');
+		}
+		$token = trim($effective['access_token'] ?? '');
+		$phoneId = trim($effective['phone_number_id'] ?? '');
+		$version = trim($effective['api_version'] ?? '') ?: 'v22.0';
+		$wabaId = trim($effective['whatsapp_business_account_id'] ?? '');
+		if ($token === '' || $phoneId === '' || preg_match('/^v[0-9]+\.[0-9]+$/D', $version) !== 1
+			|| ($wabaId !== '' && !ctype_digit($wabaId))) {
+			throw new \InvalidArgumentException('Valid WhatsApp Business credentials are required to verify the authentication template.');
+		}
+		try {
+			$phones = $wabaId === ''
+				? $this->fetchPhoneNumbers($token, $version)
+				: $this->fetchWabaPhoneNumbers($wabaId, $token, $version);
+			$wabaId = '';
+			foreach ($phones as $phone) {
+				if (($phone['id'] ?? null) === $phoneId && ($phone['is_selectable'] ?? false) === true) {
+					$wabaId = (string)$phone['whatsapp_business_account_id'];
+					break;
+				}
+			}
+			if ($wabaId === '' || !ctype_digit($wabaId)) {
+				throw new \InvalidArgumentException('The phone number could not be verified in a WhatsApp Business account.');
+			}
+			$templates = $this->fetchTemplates($wabaId, $token, $version, $name);
+		} catch (\InvalidArgumentException $e) {
+			throw $e;
+		} catch (\Throwable) {
+			throw new \InvalidArgumentException('Could not verify the authentication template with Meta. Check the account, token and permissions.');
+		}
+		$this->requireAuthenticationTemplate($templates, $name, $language);
+		$config['whatsapp_business_account_id'] = $wabaId;
+		$config['template_name'] = $name;
+		$config['template_language'] = $language;
+		$config['template_category'] = 'AUTHENTICATION';
+		return $config;
 	}
 
 	#[\Override]
@@ -190,18 +265,31 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		$helper = new QuestionHelper();
 		$settings = $this->getSettings();
 
+		$config = [];
 		foreach ($settings->fields as $field) {
+			if ($field->hidden) {
+				continue;
+			}
 			$question = new Question($field->prompt . ' ', $field->default ?? null);
+			if ($field->getType() === FieldType::SECRET->value) {
+				$question->setHidden(true);
+				$question->setHiddenFallback(false);
+			}
 			$value = trim((string)$helper->ask($input, $output, $question));
 			if ($value === '' && !$field->optional) {
 				$output->writeln('<error>' . $field->field . ' is required.</error>');
 				return 1;
 			}
-			if ($value === '' && $field->optional) {
-				continue;
-			}
-
-			$method = 'set' . $this->toCamel($field->field);
+			$config[$field->field] = $value;
+		}
+		try {
+			$config = $this->validateConfiguration($config);
+		} catch (\InvalidArgumentException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return 1;
+		}
+		foreach ($config as $field => $value) {
+			$method = 'set' . $this->toCamel($field);
 			$this->{$method}($value);
 		}
 
@@ -327,6 +415,9 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		$state['token'] = $token;
 		$state['apiVersion'] = $apiVersion;
 		$state['whatsAppBusinessAccountId'] = $whatsAppBusinessAccountId;
+		$state['phoneNumbers'] = [];
+		$state['templates'] = [];
+		unset($state['selectedPhoneNumberId'], $state['selectedPhoneNumberDisplay'], $state['selectedWhatsAppBusinessAccountId']);
 		$state['step'] = 'phones_discovery';
 
 		$this->appConfig->setValueString(
@@ -353,6 +444,8 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		}
 
 		$state['phoneNumbers'] = $phones;
+		$state['templates'] = [];
+		unset($state['selectedPhoneNumberId'], $state['selectedPhoneNumberDisplay'], $state['selectedWhatsAppBusinessAccountId']);
 		$state['step'] = 'phone_selection';
 
 		$this->appConfig->setValueString(
@@ -386,6 +479,7 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		$state['selectedPhoneNumberId'] = $phoneNumberId;
 		$state['selectedPhoneNumberDisplay'] = (string)($selectedPhone['display_phone_number'] ?? '');
 		$state['selectedWhatsAppBusinessAccountId'] = (string)($selectedPhone['whatsapp_business_account_id'] ?? '');
+		$state['templates'] = [];
 		$state['step'] = 'templates_discovery';
 
 		$this->appConfig->setValueString(
@@ -416,50 +510,29 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 	}
 
 	private function handleFinalize(string $sessionId, array $state, array $input): void {
+		if (($state['step'] ?? '') !== 'template_selection'
+			|| empty($state['selectedPhoneNumberId']) || empty($state['selectedWhatsAppBusinessAccountId'])) {
+			throw new \InvalidArgumentException('Discover templates for the selected phone number before finishing setup.');
+		}
+
 		$templateName = trim((string)($input['templateName'] ?? ''));
 		$templateLanguage = trim((string)($input['templateLanguage'] ?? ''));
-
-		if ($templateName === '') {
-			throw new \InvalidArgumentException('Template name is required.');
-		}
-		if ($templateLanguage === '') {
-			throw new \InvalidArgumentException('Template language is required.');
-		}
-
-		$selectedTemplate = null;
-		$knownTemplates = $state['templates'] ?? [];
-		if (is_array($knownTemplates) && $knownTemplates !== []) {
-			$selectedTemplate = null;
-			foreach ($knownTemplates as $template) {
-				if (!is_array($template)) {
-					continue;
-				}
-
-				if (
-					trim((string)($template['name'] ?? '')) === $templateName
-					&& trim((string)($template['language'] ?? '')) === $templateLanguage
-				) {
-					$selectedTemplate = $template;
-					break;
-				}
+		$skipAuthentication = ($input['skipAuthentication'] ?? '') === 'true';
+		$templateCategory = '';
+		if ($skipAuthentication) {
+			if ($templateName !== '' || $templateLanguage !== '') {
+				throw new \InvalidArgumentException('Do not select a template when configuring application-only messaging.');
 			}
-
-			if (!is_array($selectedTemplate)) {
-				throw new \InvalidArgumentException('The selected template is not available in the current setup session.');
-			}
-			if (($selectedTemplate['is_selectable'] ?? false) !== true) {
-				$reason = trim((string)($selectedTemplate['unselectable_reason'] ?? ''));
-				throw new \InvalidArgumentException($reason !== '' ? $reason : 'The selected template is not approved for sending.');
-			}
+		} else {
+			$selectedTemplate = $this->requireAuthenticationTemplate($state['templates'] ?? [], $templateName, $templateLanguage);
+			$templateCategory = $selectedTemplate['category'];
 		}
 
-		$templateCategory = is_array($selectedTemplate)
-			? strtoupper(trim((string)($selectedTemplate['category'] ?? '')))
-			: '';
 		$state['step'] = 'complete';
 		$state['result'] = [
 			'phone_number_id' => $state['selectedPhoneNumberId'] ?? '',
 			'phone_number_display' => $state['selectedPhoneNumberDisplay'] ?? '',
+			'whatsapp_business_account_id' => $state['selectedWhatsAppBusinessAccountId'],
 			'access_token' => $state['token'] ?? '',
 			'api_version' => $state['apiVersion'] ?? 'v22.0',
 			'template_name' => $templateName,
@@ -472,6 +545,26 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 			'whatsappbusiness_setup_' . $sessionId,
 			json_encode($state, JSON_THROW_ON_ERROR)
 		);
+	}
+
+	/**
+	 * @param array<mixed> $templates
+	 * @return array<string, mixed>
+	 */
+	private function requireAuthenticationTemplate(array $templates, string $name, string $language): array {
+		if ($name === '' || $language === '') {
+			throw new \InvalidArgumentException('Select an approved authentication template and language.');
+		}
+		foreach ($templates as $template) {
+			if (!is_array($template) || ($template['name'] ?? null) !== $name || ($template['language'] ?? null) !== $language) {
+				continue;
+			}
+			if (($template['is_selectable'] ?? false) !== true || ($template['category'] ?? '') !== 'AUTHENTICATION') {
+				throw new \InvalidArgumentException((string)(($template['unselectable_reason'] ?? '') ?: 'Template is not compatible with authentication.'));
+			}
+			return $template;
+		}
+		throw new \InvalidArgumentException('The selected template and language are not available in the Meta catalog.');
 	}
 
 	private function fetchPhoneNumbers(string $token, string $apiVersion): array {
@@ -584,14 +677,10 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 			trim($apiVersion),
 			$whatsAppBusinessAccountId
 		);
-		$payload = $this->graphGet($url, $token);
-
-		if (!isset($payload['data']) || !is_array($payload['data'])) {
-			throw new \RuntimeException('Invalid phone number list response from Meta Graph API.');
-		}
+		$phoneNumbers = $this->graphGetCollection($url, $token);
 
 		$phones = [];
-		foreach ($payload['data'] as $phoneNumber) {
+		foreach ($phoneNumbers as $phoneNumber) {
 			if (!is_array($phoneNumber)) {
 				continue;
 			}
@@ -708,6 +797,9 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 					'Authorization' => 'Bearer ' . $token,
 				],
 				'query' => $query,
+				'timeout' => 15,
+				'connect_timeout' => 5,
+				'allow_redirects' => false,
 			]);
 		} catch (\Throwable $e) {
 			throw new \RuntimeException($this->extractGraphErrorMessage($e));
@@ -741,22 +833,40 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		return $default;
 	}
 
-	private function fetchTemplates(string $whatsAppBusinessAccountId, string $token, string $apiVersion): array {
-		try {
-			$url = sprintf(
-				'https://graph.facebook.com/%s/%s/message_templates?fields=name,language,status,category,components',
-				trim($apiVersion),
-				trim($whatsAppBusinessAccountId)
-			);
-			$payload = $this->graphGet($url, $token);
+	/**
+	 * @param array<string, string> $query
+	 * @return list<mixed>
+	 */
+	private function graphGetCollection(string $url, string $token, array $query = []): array {
+		$items = [];
+		$cursors = [];
+		do {
+			$payload = $this->graphGet($url, $token, $query);
 			if (!isset($payload['data']) || !is_array($payload['data'])) {
 				throw new \RuntimeException('Invalid response from Meta Graph API.');
 			}
+			foreach ($payload['data'] as $item) {
+				$items[] = $item;
+			}
+			if (empty($payload['paging']['next'])) {
+				return $items;
+			}
+			$cursor = $payload['paging']['cursors']['after'] ?? null;
+			if (!is_string($cursor) || $cursor === '' || isset($cursors[$cursor]) || count($cursors) >= 100) {
+				throw new \RuntimeException('Could not retrieve the complete Meta catalog. Please try again.');
+			}
+			$cursors[$cursor] = true;
+			$query['after'] = $cursor;
+		} while (true);
+	}
 
-			return (new TemplateCatalogNormalizer())->normalize($payload['data']);
-		} catch (\Throwable $e) {
-			throw new \RuntimeException('Failed to fetch templates: ' . $e->getMessage());
+	private function fetchTemplates(string $whatsAppBusinessAccountId, string $token, string $apiVersion, string $name = ''): array {
+		$url = sprintf('https://graph.facebook.com/%s/%s/message_templates', trim($apiVersion), trim($whatsAppBusinessAccountId));
+		$query = ['fields' => 'name,language,status,category,components,parameter_format'];
+		if ($name !== '') {
+			$query['name'] = $name;
 		}
+		return (new TemplateCatalogNormalizer())->normalize($this->graphGetCollection($url, $token, $query));
 	}
 
 	private function buildStepResponse(array $state): array {
@@ -774,7 +884,7 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 			$response['message'] = 'Fetching available templates...';
 		} elseif ($state['step'] === 'template_selection') {
 			$response['templates'] = $state['templates'] ?? [];
-			$response['message'] = 'Select a template and language to continue.';
+			$response['message'] = 'Select an authentication template or continue with application-only messaging.';
 		} elseif ($state['step'] === 'complete') {
 			$response['message'] = 'Setup completed successfully!';
 			$response['result'] = $state['result'] ?? [];
@@ -842,42 +952,37 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		}
 	}
 
-	private function resolveTemplateCategory(array $extra): string {
-		$override = strtoupper(trim((string)($extra['template_category'] ?? '')));
-		if ($override !== '') {
-			return $override;
-		}
-		try {
-			return strtoupper(trim($this->getTemplateCategory()));
-		} catch (ConfigurationException) {
-			// Older instances do not persist a category.
-			return '';
-		}
-	}
-
-	private function resolveTemplateName(array $extra): string {
-		$runtimeTemplateName = trim((string)($extra['template_name'] ?? ''));
-		if ($runtimeTemplateName !== '') {
-			return $runtimeTemplateName;
-		}
-
-		try {
-			return trim($this->getTemplateName());
-		} catch (ConfigurationException) {
-			return '';
-		}
-	}
-
-	private function resolveTemplateLanguage(array $extra): string {
-		$runtimeTemplateLanguage = trim((string)($extra['template_language'] ?? ''));
-		if ($runtimeTemplateLanguage !== '') {
-			return $runtimeTemplateLanguage;
+	/**
+	 * Resolve a template as a unit. An explicit application template must never
+	 * inherit the authentication template's language or category.
+	 *
+	 * @return array{string, string, string}
+	 */
+	private function resolveTemplate(array $extra): array {
+		$explicit = array_key_exists('template_name', $extra)
+			|| array_key_exists('template_language', $extra)
+			|| array_key_exists('template_category', $extra);
+		if ($explicit) {
+			$name = $extra['template_name'] ?? null;
+			$language = $extra['template_language'] ?? null;
+			$category = array_key_exists('template_category', $extra) ? $extra['template_category'] : '';
+			if (!is_string($name) || trim($name) === ''
+				|| !is_string($language) || trim($language) === ''
+				|| !is_string($category)) {
+				throw new MessageTransmissionException($this->l10n->t('An explicit WhatsApp Business template requires its own name and language.'));
+			}
+			return [trim($name), trim($language), strtoupper(trim($category))];
 		}
 
-		try {
-			return trim($this->getTemplateLanguage());
-		} catch (ConfigurationException) {
-			return '';
+		$config = is_array($this->runtimeConfig) ? $this->runtimeConfig : $this->getConfiguration();
+		$name = trim($config['template_name'] ?? '');
+		$language = trim($config['template_language'] ?? '');
+		if ($name === '') {
+			throw new MessageTransmissionException($this->l10n->t('Template name is required for WhatsApp Business. Configure an approved template with body variable {{1}}.'));
 		}
+		if ($language === '') {
+			throw new MessageTransmissionException($this->l10n->t('Template language code is required for WhatsApp Business.'));
+		}
+		return [$name, $language, strtoupper(trim($config['template_category'] ?? ''))];
 	}
 }
