@@ -25,6 +25,7 @@ OC.L10N.register(
     "Reference" : "Referència",
     "Collapse" : "Replega",
     "Expand" : "Expandeix",
+    "An unexpected error occurred." : "S'ha produït un error inesperat.",
     "Close" : "Tanca",
     "Device" : "Dispositiu",
     "Phone number" : "Telèfon",
