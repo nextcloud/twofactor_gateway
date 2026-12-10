@@ -593,6 +593,23 @@ Interactive admin configuration:
 occ twofactorauth:gateway:configure sms
 ```
 
+### textbee
+URL: https://textbee.dev
+Stability: Experimental
+
+Use textbee to send SMS from an Android phone with the textbee app installed. Messages go out through the SIM of
+that phone. See the [textbee documentation](https://textbee.dev/docs/sending-sms/sending-sms).
+
+Interactive admin configuration:
+```bash
+occ twofactorauth:gateway:configure sms
+```
+
+Select `textbee` and enter:
+* **API key** (create one in the [textbee dashboard](https://textbee.dev/dashboard))
+* **Device ID** (optional, leave empty to send from the default device of your account)
+* **API base URL** (optional, default `https://api.textbee.dev/api/v1`; change it only for a self-hosted textbee server)
+
 ### SerwerSMS.pl
 URL: https://serwersms.pl
 Stability: Experimental
