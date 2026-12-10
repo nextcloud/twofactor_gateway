@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Command;
 
 use OCA\TwoFactorGateway\Exception\InvalidProviderException;
+use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
+use OCA\TwoFactorGateway\Provider\Gateway\ITestMessageProvider;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -60,7 +62,15 @@ class Test extends Command {
 			return 1;
 		}
 
-		$message = 'Two Factor Gateway test message';
+		try {
+			$test = $gateway instanceof ITestMessageProvider
+				? $gateway->createTestMessage()
+				: ['message' => 'Two Factor Gateway test message', 'extra' => []];
+		} catch (MessageTransmissionException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return Command::FAILURE;
+		}
+		$message = $test['message'];
 
 		$output->writeln('');
 		$output->writeln('<info>════════════════════════════════════════════════════════════════</info>');
@@ -73,7 +83,12 @@ class Test extends Command {
 		$output->writeln('');
 		$output->writeln('<info>Sending message...</info>');
 
-		$gateway->send($identifier, $message);
+		try {
+			$gateway->send($identifier, $message, $test['extra']);
+		} catch (MessageTransmissionException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return Command::FAILURE;
+		}
 
 		$output->writeln('');
 		$output->writeln('<info>✓ Message successfully sent!</info>');

@@ -11,6 +11,7 @@ namespace OCA\TwoFactorGateway\Service;
 
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
+use OCA\TwoFactorGateway\Provider\Gateway\IAuthenticationGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCP\IUser;
 
@@ -44,11 +45,15 @@ class GatewayRuntimeAvailabilityService {
 			// Instances may exist but none are accessible to this user.
 			return false;
 		}
-		return $this->hasDirectGatewayFallback($gatewayId);
+		return $this->hasAuthenticationFallback($this->getGateway($gatewayId));
 	}
 
 	public function hasDirectGatewayFallback(string $gatewayId): bool {
 		return $this->getGateway($gatewayId)->isComplete();
+	}
+
+	private function hasAuthenticationFallback(IGateway $gateway): bool {
+		return $gateway->isComplete() && (!$gateway instanceof IAuthenticationGateway || $gateway->supportsAuthentication($gateway->getConfiguration()));
 	}
 
 	/** @return list<array<string, mixed>> */
@@ -69,7 +74,7 @@ class GatewayRuntimeAvailabilityService {
 	public function createGatewayEntryForUser(IUser $user, IGateway $gateway): array {
 		$entry = $this->gatewayInstanceViewFactory->createGatewayEntry($gateway, [], GatewayViewScope::RUNTIME);
 		$entry['instances'] = $this->listAvailableInstancesForUser($user, $gateway->getProviderId());
-		$entry['hasDirectGatewayFallback'] = $gateway->isComplete();
+		$entry['hasDirectGatewayFallback'] = $this->hasAuthenticationFallback($gateway);
 		return $entry;
 	}
 
