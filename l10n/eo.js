@@ -11,6 +11,7 @@ OC.L10N.register(
     "Close" : "Malfermi",
     "Device" : "Aparato",
     "Phone number" : "Telefonnumero",
+    "Back" : "Reen",
     "Continue" : "Daŭrigi",
     "Header" : "Kapo",
     "Language" : "Lingvo",
