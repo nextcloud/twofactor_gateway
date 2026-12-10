@@ -15,6 +15,7 @@ OC.L10N.register(
     "Close" : "Aizvērt",
     "Device" : "Ierīce",
     "Phone number" : "Tālruņa numurs",
+    "Back" : "Atpakaļ",
     "Continue" : "Turpināt",
     "Status:" : "Statuss:",
     "Language" : "Valoda",
