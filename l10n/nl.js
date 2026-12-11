@@ -42,6 +42,7 @@ OC.L10N.register(
     "Collapse" : "Inklappen",
     "Expand" : "Uitbreiden",
     "Sending …" : "Verzenden …",
+    "An unexpected error occurred." : "Er is een onverwachte fout opgetreden.",
     "Close" : "Sluit",
     "Device" : "Apparaat",
     "Phone number" : "Telefoonnummer",
