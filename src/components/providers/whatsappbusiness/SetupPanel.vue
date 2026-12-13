@@ -34,6 +34,7 @@
 		<div v-if="wizardStep === 'phone_selection'" class="modal-field">
 			<label for="wizard-phone-select">{{ t('twofactor_gateway', 'Available phone numbers') }}</label>
 			<select id="wizard-phone-select" v-model="wizardSelectedPhone" class="wizard-select">
+				<!-- TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line. -->
 				<option value="">{{ t('twofactor_gateway', 'Select a phone number\u00A0…') }}</option>
 				<option
 					v-for="phone in wizardPhoneNumbers"
@@ -47,18 +48,50 @@
 		</div>
 
 		<div v-if="wizardStep === 'template_selection'" class="modal-field">
-			<label for="wizard-template-select">{{ t('twofactor_gateway', 'Approved templates') }}</label>
-			<select id="wizard-template-select" v-model="wizardSelectedTemplate" class="wizard-select">
-				<option value="">{{ t('twofactor_gateway', 'Select a template\u00A0…') }}</option>
-				<option
-					v-for="template in wizardTemplates"
-					:key="`${template.name}-${template.language}`"
-					:disabled="template.is_selectable === false"
-					:value="`${template.name}|${template.language}`">
-					{{ formatTemplateOptionLabel(template) }}
-				</option>
-			</select>
-			<p class="wizard-select-help">{{ t('twofactor_gateway', 'Only approved templates are selectable.') }}</p>
+			<div class="template-heading">
+				<!-- TRANSLATORS Heading of the WhatsApp Business wizard for choosing a Meta-approved one-time code template. -->
+				<h4 id="wizard-template-label">{{ t('twofactor_gateway', 'Select an authentication template') }}</h4>
+				<NcPopover :triggers="['hover', 'focus', 'click']" noFocusTrap>
+					<template #trigger="{ attrs }">
+						<!-- TRANSLATORS Accessible name of the help button explaining Meta authentication templates. -->
+						<NcButton v-bind="attrs" variant="tertiary" :aria-label="t('twofactor_gateway', 'What is an authentication template?')">
+							<template #icon><HelpCircleOutline :size="20" /></template>
+						</NcButton>
+					</template>
+					<!-- TRANSLATORS Help text about the WhatsApp Cloud API template contract. Copy Code is the name of the supported OTP button type. -->
+					<p class="template-help">{{ t('twofactor_gateway', 'Authentication templates are approved by Meta to deliver one-time verification codes. This gateway supports a single positional code in the body and a Copy Code button. Other applications can use their own templates independently.') }}</p>
+				</NcPopover>
+			</div>
+			<!-- TRANSLATORS Shown when discovery returns an empty template catalog; the administrator may restart or configure messaging only. -->
+			<p v-if="wizardTemplates.length === 0" class="wizard-select-help">{{ t('twofactor_gateway', 'No templates were returned by Meta. Create an approved authentication template and restart discovery, or continue without authentication.') }}</p>
+			<div v-else class="template-options" role="radiogroup" aria-labelledby="wizard-template-label">
+				<div v-for="template in orderedTemplates" :key="templateKey(template)" class="template-option">
+					<NcCheckboxRadioSwitch
+						v-model="wizardSelectedTemplate"
+						type="radio"
+						name="whatsapp-auth-template"
+						:value="templateKey(template)"
+						:disabled="template.is_selectable !== true">
+						<span class="template-option-label">{{ template.name }} ({{ template.language }})</span>
+						<small class="template-option-meta">{{ template.category }} · {{ template.status }}</small>
+					</NcCheckboxRadioSwitch>
+					<NcPopover v-if="template.is_selectable !== true" :triggers="['hover', 'focus', 'click']" noFocusTrap>
+						<template #trigger="{ attrs }">
+							<!-- TRANSLATORS {name} is the identifier of a Meta message template. This is the accessible name of its help button. -->
+							<NcButton v-bind="attrs" variant="tertiary" :aria-label="t('twofactor_gateway', 'Why is {name} incompatible?', { name: template.name })">
+								<template #icon><HelpCircleOutline :size="20" /></template>
+							</NcButton>
+						</template>
+						<ul class="template-help template-reasons">
+							<li v-for="reason in templateRejectionReasons(template)" :key="reason">{{ reason }}</li>
+						</ul>
+					</NcPopover>
+				</div>
+			</div>
+			<!-- TRANSLATORS Hint below the list of WhatsApp Business templates available for authentication. -->
+			<p class="wizard-select-help">{{ t('twofactor_gateway', 'Only approved, compatible authentication templates can be selected.') }}</p>
+			<!-- TRANSLATORS Explain that skipping OTP configuration preserves messaging by other apps but disables new authentication setup and OTP tests. -->
+			<NcNoteCard type="info">{{ t('twofactor_gateway', 'For application-only messaging, continue without an authentication template. This instance will not be available for new authentication setup or OTP tests.') }}</NcNoteCard>
 		</div>
 
 		<div v-if="wizardStep === 'template_selection' && selectedTemplatePreview" class="template-preview">
@@ -69,7 +102,7 @@
 					<span class="meta-value">{{ selectedTemplatePreview.name }}</span>
 				</div>
 				<div class="meta-row">
-					<!-- TRANSLATORS: Label for selecting the template's human language (locale), for example pt_BR or en_US. -->
+					<!-- TRANSLATORS Label for selecting the template's human language (locale), for example pt_BR or en_US. -->
 					<span class="meta-label">{{ t('twofactor_gateway', 'Language:') }}</span>
 					<span class="meta-value">{{ selectedTemplatePreview.language }}</span>
 				</div>
@@ -105,20 +138,6 @@
 				<div class="section-label">{{ t('twofactor_gateway', 'Footer') }}</div>
 				<div class="section-content footer-text">{{ getTemplateFooter(selectedTemplatePreview) }}</div>
 			</div>
-		</div>
-
-		<div v-if="wizardStep === 'template_selection' && wizardTemplates.length === 0" class="modal-field">
-			<NcTextField
-				v-model="wizardManualTemplateName"
-				:label="t('twofactor_gateway', 'Template name:')"
-				:placeholder="manualTemplateNamePlaceholder" />
-		</div>
-
-		<div v-if="wizardStep === 'template_selection' && wizardTemplates.length === 0" class="modal-field">
-			<NcTextField
-				v-model="wizardManualTemplateLanguage"
-				:label="t('twofactor_gateway', 'Template language code:')"
-				:placeholder="t('twofactor_gateway', 'e.g. pt_BR')" />
 		</div>
 
 		<div v-if="wizardStep === 'complete'" class="wizard-summary">
@@ -166,11 +185,20 @@
 				v-if="wizardSessionId && wizardStep === 'template_selection'"
 				variant="primary"
 				:disabled="wizardLoading || !canFinalizeTemplateSelection()"
-				@click="finalizeWizard">
+				@click="finalizeWizard()">
 				<template #icon>
 					<NcLoadingIcon v-if="wizardLoading" :size="20" />
 				</template>
 				{{ t('twofactor_gateway', 'Use this template') }}
+			</NcButton>
+
+			<NcButton
+				v-if="wizardSessionId && wizardStep === 'template_selection'"
+				variant="secondary"
+				:disabled="wizardLoading"
+				@click="finalizeWizard(true)">
+				<!-- TRANSLATORS Button to finish WhatsApp Business setup for application messaging only, without a default OTP template. -->
+				{{ t('twofactor_gateway', 'Continue without authentication') }}
 			</NcButton>
 
 			<NcButton
@@ -187,6 +215,9 @@
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
+import NcPopover from '@nextcloud/vue/components/NcPopover'
+import HelpCircleOutline from 'vue-material-design-icons/HelpCircleOutline.vue'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
@@ -214,12 +245,16 @@ type TemplateOption = {
 	footer?: string
 	is_selectable?: boolean
 	unselectable_reason?: string
+	rejection_codes?: string[]
 }
 
 export default defineComponent({
 	name: 'SetupPanel',
 	components: {
 		NcButton,
+		NcCheckboxRadioSwitch,
+		NcPopover,
+		HelpCircleOutline,
 		NcLoadingIcon,
 		NcNoteCard,
 		NcPasswordField,
@@ -247,13 +282,11 @@ export default defineComponent({
 			wizardMessageType: 'info' as 'info' | 'success' | 'warning' | 'error',
 			bootstrapToken: this.config.access_token ?? '',
 			bootstrapApiVersion: this.config.api_version ?? 'v22.0',
-			bootstrapWabaId: '',
+			bootstrapWabaId: this.config.whatsapp_business_account_id ?? '',
 			wizardPhoneNumbers: [] as PhoneNumberOption[],
 			wizardSelectedPhone: this.config.phone_number_id ?? '',
 			wizardTemplates: [] as TemplateOption[],
 			wizardSelectedTemplate: '',
-			wizardManualTemplateName: this.config.template_name ?? '',
-			wizardManualTemplateLanguage: this.config.template_language ?? '',
 			wizardResult: {} as Record<string, string>,
 		}
 	},
@@ -263,14 +296,8 @@ export default defineComponent({
 		},
 	},
 	computed: {
-		manualTemplateNamePlaceholder(): string {
-			// TRANSLATORS: Placeholder shown when an administrator must manually enter
-			// the exact approved WhatsApp Business template name. "{templateName}"
-			// is an example technical identifier (snake_case + version suffix), not
-			// a natural-language sentence, and should remain a template-code example.
-			return t('twofactor_gateway', 'e.g. {templateName}', {
-				templateName: 'verification_code_v1',
-			})
+		orderedTemplates(): TemplateOption[] {
+			return [...this.wizardTemplates].sort((a, b) => Number(b.is_selectable === true) - Number(a.is_selectable === true))
 		},
 
 		selectedTemplatePreview(): TemplateOption | null {
@@ -280,7 +307,7 @@ export default defineComponent({
 
 			const [name, language] = this.wizardSelectedTemplate.split('|')
 			const template = this.wizardTemplates.find((t) => t.name === name && t.language === language)
-			return template || null
+			return template?.is_selectable === true ? template : null
 		},
 	},
 	methods: {
@@ -293,6 +320,7 @@ export default defineComponent({
 
 		startWizardButtonLabel(): string {
 			if (this.wizardLoading) {
+				// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 				return t('twofactor_gateway', 'Starting guided setup\u00A0…')
 			}
 
@@ -300,11 +328,33 @@ export default defineComponent({
 		},
 
 		canFinalizeTemplateSelection(): boolean {
-			if (this.wizardTemplates.length > 0) {
-				return this.wizardSelectedTemplate !== ''
-			}
+			return this.selectedTemplatePreview !== null
+		},
 
-			return this.wizardManualTemplateName.trim() !== '' && this.wizardManualTemplateLanguage.trim() !== ''
+		templateKey(template: TemplateOption): string {
+			return template.name + '|' + template.language
+		},
+
+		templateRejectionReasons(template: TemplateOption): string[] {
+			const labels: Record<string, string> = {
+				// TRANSLATORS Reason shown when the Meta template approval status is not APPROVED.
+				not_approved: t('twofactor_gateway', 'Template is not approved.'),
+				// TRANSLATORS AUTHENTICATION is the literal Meta Graph API category; keep it unchanged.
+				not_authentication: t('twofactor_gateway', 'Template category must be AUTHENTICATION.'),
+				// TRANSLATORS Reason shown when the catalog has missing, malformed or unsupported template components.
+				unsupported_components: t('twofactor_gateway', 'Template contains unsupported or unavailable components.'),
+				// TRANSLATORS Keep the literal WhatsApp template placeholder {{1}} unchanged; it receives the verification code.
+				body_parameters: t('twofactor_gateway', 'Template must contain exactly one positional body variable {{1}}.'),
+				// TRANSLATORS Reason shown for a template requiring dynamic header or button parameters unsupported by OTP delivery.
+				dynamic_components: t('twofactor_gateway', 'Template requires header or button parameters this gateway cannot send.'),
+				// TRANSLATORS Copy Code is the Meta OTP button type; index zero refers to the first button in the API payload.
+				unsupported_otp_button: t('twofactor_gateway', 'Only one Copy Code OTP button at index zero is supported.'),
+			}
+			// TRANSLATORS Fallback reason when no recognized Meta template incompatibility code is available.
+			const fallback = t('twofactor_gateway', 'Template is not compatible with authentication.')
+			return template.rejection_codes?.length
+				? template.rejection_codes.map((code) => labels[code] ?? fallback)
+				: [template.unselectable_reason || fallback]
 		},
 
 		formatPhoneOptionLabel(phone: PhoneNumberOption): string {
@@ -320,17 +370,6 @@ export default defineComponent({
 			}
 
 			return `${base}${suffix}`
-		},
-
-		formatTemplateOptionLabel(template: TemplateOption): string {
-			const status = (template.status ?? '').trim()
-			const suffix = status !== '' ? ` [${status}]` : ''
-			if (template.is_selectable === false) {
-				const reason = (template.unselectable_reason ?? '').trim()
-				return `${template.name} (${template.language})${suffix} - ${reason || t('twofactor_gateway', 'Not selectable')}`
-			}
-
-			return `${template.name} (${template.language})${suffix}`
 		},
 
 		splitTemplateBody(body: string): Array<{ text: string; isVariable: boolean }> {
@@ -394,6 +433,7 @@ export default defineComponent({
 			}
 			if (Array.isArray(rawResponse.templates)) {
 				this.wizardTemplates = rawResponse.templates
+				this.wizardSelectedTemplate = ''
 			}
 			if (rawResponse.result && typeof rawResponse.result === 'object') {
 				this.wizardResult = rawResponse.result
@@ -403,6 +443,7 @@ export default defineComponent({
 		async startWizard() {
 			this.wizardLoading = true
 			this.wizardMessageType = 'info'
+			// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 			this.wizardMessage = t('twofactor_gateway', 'Initializing WhatsApp Business discovery\u00A0…')
 
 			try {
@@ -454,6 +495,7 @@ export default defineComponent({
 
 			this.wizardLoading = true
 			this.wizardMessageType = 'info'
+			// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 			this.wizardMessage = t('twofactor_gateway', 'Loading approved templates\u00A0…')
 
 			try {
@@ -474,29 +516,26 @@ export default defineComponent({
 			}
 		},
 
-		async finalizeWizard() {
-			if (this.wizardSessionId === '' || !this.canFinalizeTemplateSelection()) {
+		async finalizeWizard(skipAuthentication = false) {
+			if (this.wizardSessionId === '' || this.wizardStep !== 'template_selection' || (!skipAuthentication && !this.canFinalizeTemplateSelection())) {
 				return
 			}
 
 			this.wizardLoading = true
 			this.wizardMessageType = 'info'
+			// TRANSLATORS Keep U+00A0 before the ellipsis so it cannot wrap onto its own line.
 			this.wizardMessage = t('twofactor_gateway', 'Finishing setup\u00A0…')
 
 			try {
-				let templateName = ''
-				let templateLanguage = ''
-				if (this.wizardSelectedTemplate !== '') {
-					;[templateName, templateLanguage] = this.wizardSelectedTemplate.split('|')
-				} else {
-					templateName = this.wizardManualTemplateName.trim()
-					templateLanguage = this.wizardManualTemplateLanguage.trim()
-				}
+				const template = skipAuthentication ? null : this.selectedTemplatePreview
+				const templateName = template?.name ?? ''
+				const templateLanguage = template?.language ?? ''
 
 				const completed = this.ensureStepOk(await this.gatewayAdminApi.interactiveSetupStep(this.gatewayId, this.wizardSessionId, 'finalize', {
 					provider: this.providerId,
 					templateName,
 					templateLanguage,
+					skipAuthentication: skipAuthentication ? 'true' : 'false',
 				}), t('twofactor_gateway', 'Failed to finalize WhatsApp Business setup.'))
 				this.applyResponse(completed)
 				this.$emit('mergeConfig', this.wizardResult)
@@ -527,8 +566,6 @@ export default defineComponent({
 			this.wizardSelectedPhone = this.config.phone_number_id ?? ''
 			this.wizardTemplates = []
 			this.wizardSelectedTemplate = ''
-			this.wizardManualTemplateName = this.config.template_name ?? ''
-			this.wizardManualTemplateLanguage = this.config.template_language ?? ''
 			this.wizardResult = {}
 			this.wizardMessageType = 'info'
 			this.wizardMessage = t('twofactor_gateway', 'Paste the token once. The wizard will query Meta and list the available phone numbers and approved templates automatically.')
@@ -538,6 +575,48 @@ export default defineComponent({
 </script>
 
 <style scoped lang="scss">
+.template-heading,
+.template-option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.template-heading h4 {
+	margin: 0;
+}
+
+.template-options {
+	max-height: 320px;
+	overflow-y: auto;
+}
+
+.template-option {
+	border-bottom: 1px solid var(--color-border);
+	padding: 4px 0;
+}
+
+.template-option-label,
+.template-option-meta {
+	display: block;
+	overflow-wrap: anywhere;
+}
+
+.template-option-meta {
+	color: var(--color-text-maxcontrast);
+}
+
+.template-help {
+	max-width: 320px;
+	padding: 12px;
+}
+
+.template-reasons {
+	list-style: disc;
+	padding-inline-start: 32px;
+}
+
 .modal-wizard {
 	display: flex;
 	flex-direction: column;
@@ -581,7 +660,7 @@ export default defineComponent({
 
 .summary-value {
 	text-align: right;
-	word-break: break-word;
+	overflow-wrap: anywhere;
 }
 
 .summary-phone-display {
@@ -667,7 +746,7 @@ export default defineComponent({
 
 .meta-value {
 	text-align: right;
-	word-break: break-word;
+	overflow-wrap: anywhere;
 	color: var(--color-main-text);
 }
 
@@ -706,7 +785,7 @@ export default defineComponent({
 	font-size: 0.95rem;
 	line-height: 1.5;
 	color: var(--color-main-text);
-	word-break: break-word;
+	overflow-wrap: anywhere;
 	white-space: pre-wrap;
 }
 
