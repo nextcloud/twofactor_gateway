@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Provider\Channel\SMS;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
@@ -34,6 +36,7 @@ class ProviderTest extends TestCase {
 	private IInitialState&MockObject $initialState;
 	private ITemplateManager&MockObject $templateManager;
 	private Provider $provider;
+	private AuditLogger&MockObject $auditLogger;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -46,6 +49,7 @@ class ProviderTest extends TestCase {
 		$this->l10n = $this->createMock(IL10N::class);
 		$this->templateManager = $this->createMock(ITemplateManager::class);
 		$this->initialState = $this->createMock(IInitialState::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 
 		$this->provider = new Provider(
 			$this->gatewayFactory,
@@ -57,6 +61,7 @@ class ProviderTest extends TestCase {
 			$this->initialState,
 			$this->createMock(GatewayDispatchService::class),
 			$this->createMock(GatewayRuntimeAvailabilityService::class),
+			$this->auditLogger,
 		);
 	}
 
@@ -86,5 +91,29 @@ class ProviderTest extends TestCase {
 		$enabled = $this->provider->isTwoFactorAuthEnabledForUser($user);
 
 		$this->assertTrue($enabled);
+	}
+
+	public function testDisableForLogsWhenEnabled(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user123');
+		$this->stateStorage->method('get')->willReturn(new State($user, StateStorage::STATE_ENABLED, 'sms'));
+		$this->stateStorage->expects($this->once())->method('persist');
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::ProviderDisabled, 'Two-factor gateway "%s" disabled for user "%s"', [
+				'gateway' => 'sms',
+				'userId' => 'user123',
+			]);
+
+		$this->provider->disableFor($user);
+	}
+
+	public function testDisableForIsNotLoggedWhenNotEnabled(): void {
+		$user = $this->createMock(IUser::class);
+		$this->stateStorage->method('get')->willReturn(new State($user, StateStorage::STATE_DISABLED, 'sms'));
+		$this->stateStorage->expects($this->never())->method('persist');
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->provider->disableFor($user);
 	}
 }

@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Service;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\FieldSensitivity;
@@ -30,6 +32,7 @@ class GatewayConfigService {
 	public function __construct(
 		private IAppConfig $appConfig,
 		private GatewayFactory $gatewayFactory,
+		private AuditLogger $auditLogger,
 	) {
 	}
 
@@ -178,6 +181,7 @@ class GatewayConfigService {
 		$meta['complete'] = $record['isComplete'];
 		$registry[] = $meta;
 		$this->saveRegistry($gatewayId, $registry);
+		$this->logInstanceChange(Operation::InstanceCreated, $gatewayId, $record);
 
 		return $record;
 	}
@@ -216,6 +220,7 @@ class GatewayConfigService {
 		}
 
 		$this->saveRegistry($gatewayId, $registry);
+		$this->logInstanceChange(Operation::InstanceUpdated, $gatewayId, $record);
 		return $record;
 	}
 
@@ -247,6 +252,10 @@ class GatewayConfigService {
 		$this->deleteFieldValues($gatewayId, $instanceId, $gateway);
 		$registry = self::normalizeRegistryDefaults($registry);
 		$this->saveRegistry($gatewayId, $registry);
+		$this->auditLogger->log(Operation::InstanceDeleted, 'Gateway instance "%s" of gateway "%s" deleted', [
+			'instanceId' => $instanceId,
+			'gateway' => $gatewayId,
+		]);
 	}
 
 	/**
@@ -259,8 +268,10 @@ class GatewayConfigService {
 		$registry = $this->loadRegistry($gatewayId);
 
 		$found = false;
+		$changed = false;
 		foreach ($registry as &$meta) {
 			if ($meta['id'] === $instanceId) {
+				$changed = !$meta['default'];
 				$meta['default'] = true;
 				$found = true;
 			} else {
@@ -274,6 +285,12 @@ class GatewayConfigService {
 		}
 
 		$this->saveRegistry($gatewayId, $registry);
+		if ($changed) {
+			$this->auditLogger->log(Operation::InstanceDefaultSet, 'Gateway instance "%s" of gateway "%s" set as default', [
+				'instanceId' => $instanceId,
+				'gateway' => $gatewayId,
+			]);
+		}
 	}
 
 	/**
@@ -645,6 +662,20 @@ class GatewayConfigService {
 		}
 
 		return (int)$priority;
+	}
+
+	/**
+	 * @param Operation::InstanceCreated|Operation::InstanceUpdated $operation
+	 * @param array{id: string, groupIds: list<string>, priority: int, ...} $record
+	 */
+	private function logInstanceChange(Operation $operation, string $gatewayId, array $record): void {
+		$action = $operation === Operation::InstanceCreated ? 'created' : 'updated';
+		$this->auditLogger->log($operation, 'Gateway instance "%s" of gateway "%s" ' . $action . ' with groups [%s] and priority %s', [
+			'instanceId' => $record['id'],
+			'gateway' => $gatewayId,
+			'groupIds' => implode(', ', $record['groupIds']),
+			'priority' => $record['priority'],
+		]);
 	}
 
 	private function normalizeCreatedByUserId(mixed $createdByUserId): ?string {

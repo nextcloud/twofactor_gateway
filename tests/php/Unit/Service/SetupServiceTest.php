@@ -11,6 +11,8 @@ namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
 use OC\Lock\DBLockingProvider;
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\InvalidProviderException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
@@ -55,6 +57,7 @@ class SetupServiceTest extends TestCase {
 	private bool $configured = true;
 	private GatewayRuntimeAvailabilityService&MockObject $availability;
 	private bool $available = true;
+	private AuditLogger&MockObject $auditLogger;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -71,6 +74,7 @@ class SetupServiceTest extends TestCase {
 
 		$this->availability = $this->createMock(GatewayRuntimeAvailabilityService::class);
 		$this->availability->method('isAvailableForUser')->willReturnCallback(fn (): bool => $this->available);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 		$this->setupService = $this->makeSetupService($this->makeLock($this->createMock(ILockingProvider::class)));
 	}
 
@@ -91,6 +95,7 @@ class SetupServiceTest extends TestCase {
 			$this->instanceRegistry,
 			$lock,
 			$this->availability,
+			$this->auditLogger,
 		);
 	}
 
@@ -169,6 +174,7 @@ class SetupServiceTest extends TestCase {
 		$this->registry->expects($this->never())
 			->method('enableProviderFor');
 		$this->expectException(VerificationException::class);
+		$this->auditLogger->expects($this->never())->method('log');
 		$this->expectExceptionMessage($this->l10n->t('verification token mismatch'));
 
 		$this->setupService->finishSetup($user, 'telegram', '123456');
@@ -198,9 +204,45 @@ class SetupServiceTest extends TestCase {
 			->with($this->equalTo($verfied))
 			->willReturnArgument(0);
 
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::ProviderEnabled, 'Two-factor gateway "%s" enabled by user "%s" with identifier "%s"', [
+				'gateway' => 'signal',
+				'userId' => 'user123',
+				'identifier' => '*******789',
+			]);
+
 		$actualState = $this->setupService->finishSetup($user, 'signal', '123456');
 
 		$this->assertEquals($verfied, $actualState);
+	}
+
+	public function testDisable(): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user123');
+		$provider = $this->createMock(AProvider::class);
+		$this->providerFactory->method('get')->with('signal')->willReturn($provider);
+		$this->registry->expects($this->once())->method('disableProviderFor')->with($provider, $user);
+		$this->stateStorage->expects($this->once())->method('persist')->willReturnArgument(0);
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::ProviderDisabled, 'Two-factor gateway "%s" disabled for user "%s"', [
+				'gateway' => 'signal',
+				'userId' => 'user123',
+			]);
+
+		$state = $this->setupService->disable($user, 'signal');
+
+		$this->assertEquals(State::disabled($user, 'signal'), $state);
+	}
+
+	public function testDisableIsNotLoggedWhenTheStateCannotBeStored(): void {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$this->stateStorage->method('persist')->willThrowException(new \RuntimeException('db down'));
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->disable($this->createMock(IUser::class), 'signal');
 	}
 
 	public function testFinishSetupWithUnknownGatewayIsAVerificationError(): void {

@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Controller;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
@@ -60,6 +62,7 @@ class AdminGatewayController extends OCSController {
 		private IUserSession $userSession,
 		private GatewayRemovalService $gatewayRemovalService,
 		private IL10N $l10n,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct('twofactor_gateway', $request);
 	}
@@ -448,6 +451,7 @@ class AdminGatewayController extends OCSController {
 
 		$response = $gw->interactiveSetupStart($input);
 		$this->claimInteractiveSetupSession($gateway, $response);
+		$this->logInteractiveSetupIfCompleted($gateway, $response);
 
 		return new DataResponse($response);
 	}
@@ -486,6 +490,7 @@ class AdminGatewayController extends OCSController {
 
 		$response = $gw->interactiveSetupStep($sessionId, $action, $input);
 		$this->releaseInteractiveSetupSessionIfFinished($gateway, $sessionId, $response);
+		$this->logInteractiveSetupIfCompleted($gateway, $response);
 
 		return new DataResponse($response);
 	}
@@ -547,13 +552,27 @@ class AdminGatewayController extends OCSController {
 	}
 
 	/** @param array<string, mixed> $response */
-	private function isInteractiveSetupTerminalResponse(array $response): bool {
-		$status = trim((string)($response['status'] ?? ''));
-		if (in_array($status, ['done', 'cancelled'], true)) {
-			return true;
+	private function logInteractiveSetupIfCompleted(string $gateway, array $response): void {
+		if (!$this->isInteractiveSetupCompletedResponse($response)) {
+			return;
 		}
 
-		if ($status === 'ok' && ((string)($response['step'] ?? '') === 'complete' || array_key_exists('result', $response))) {
+		$this->auditLogger->log(Operation::InteractiveSetupCompleted, 'Interactive setup of gateway "%s" completed', [
+			'gateway' => $gateway,
+		]);
+	}
+
+	/** @param array<string, mixed> $response */
+	private function isInteractiveSetupCompletedResponse(array $response): bool {
+		$status = trim((string)($response['status'] ?? ''));
+		return $status === 'done'
+			|| ($status === 'ok' && ((string)($response['step'] ?? '') === 'complete' || array_key_exists('result', $response)));
+	}
+
+	/** @param array<string, mixed> $response */
+	private function isInteractiveSetupTerminalResponse(array $response): bool {
+		$status = trim((string)($response['status'] ?? ''));
+		if ($status === 'cancelled' || $this->isInteractiveSetupCompletedResponse($response)) {
 			return true;
 		}
 
