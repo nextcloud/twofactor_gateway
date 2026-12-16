@@ -28,6 +28,7 @@ OC.L10N.register(
     "Reference" : "Erreferentzia",
     "Collapse" : "Tolestu",
     "Expand" : "Zabaldu",
+    "An unexpected error occurred." : "Ustekabeko errore bat gertatu da.",
     "Close" : "Itxi",
     "Device" : "Gailua",
     "Phone number" : "Telefono zenbakia",
