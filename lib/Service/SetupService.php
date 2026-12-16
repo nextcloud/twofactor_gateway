@@ -10,11 +10,14 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Service;
 
 use Exception;
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\IdentifierMissingException;
 use OCA\TwoFactorGateway\Exception\InvalidProviderException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Exception\VerificationException;
+use OCA\TwoFactorGateway\PhoneNumberMask;
 use OCA\TwoFactorGateway\Provider\AProvider;
 use OCA\TwoFactorGateway\Provider\Factory as ProviderFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -38,6 +41,7 @@ class SetupService {
 		private GatewayInstanceRegistry $instanceRegistry,
 		private GatewayLock $gatewayLock,
 		private GatewayRuntimeAvailabilityService $availability,
+		private AuditLogger $auditLogger,
 	) {
 	}
 
@@ -96,7 +100,7 @@ class SetupService {
 		// Reject arbitrary gateway names before acquiring a lock.
 		$provider = $this->resolveProvider($gatewayName);
 		try {
-			return $this->gatewayLock->run($gatewayName, function () use ($user, $gatewayName, $token, $provider): State {
+			$state = $this->gatewayLock->run($gatewayName, function () use ($user, $gatewayName, $token, $provider): State {
 				$this->assertConfigured($gatewayName);
 				if (!$this->availability->isAvailableForUser($user, $gatewayName)) {
 					throw new VerificationException($this->l10n->t('This gateway is not available for your account'));
@@ -123,6 +127,13 @@ class SetupService {
 		} catch (GatewayBusyException $e) {
 			throw new VerificationException($this->l10n->t('The gateway configuration is temporarily unavailable. Please try again.'), 0, $e);
 		}
+
+		$this->auditLogger->log(Operation::ProviderEnabled, 'Two-factor gateway "%s" enabled by user "%s" with identifier "%s"', [
+			'gateway' => $gatewayName,
+			'userId' => $user->getUID(),
+			'identifier' => PhoneNumberMask::maskIdentifier((string)$state->getIdentifier()),
+		]);
+		return $state;
 	}
 
 	/**
@@ -166,11 +177,17 @@ class SetupService {
 		$this->providerRegistry->disableProviderFor($provider, $user);
 
 		try {
-			return $this->stateStorage->persist(
+			$state = $this->stateStorage->persist(
 				State::disabled($user, $gatewayName)
 			);
 		} catch (Exception $e) {
 			throw new VerificationException($e->getMessage());
 		}
+
+		$this->auditLogger->log(Operation::ProviderDisabled, 'Two-factor gateway "%s" disabled for user "%s"', [
+			'gateway' => $gatewayName,
+			'userId' => $user->getUID(),
+		]);
+		return $state;
 	}
 }

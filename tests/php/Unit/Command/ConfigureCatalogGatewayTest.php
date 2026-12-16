@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Command;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
 use OCA\TwoFactorGateway\Command\Configure;
 use OCA\TwoFactorGateway\Provider\Channel\Telegram\Factory;
 use OCA\TwoFactorGateway\Provider\Channel\Telegram\Gateway;
@@ -57,7 +58,7 @@ class ConfigureCatalogGatewayTest extends TestCase {
 		$gatewayFactory = $this->createMock(GatewayFactory::class);
 		$gatewayFactory->method('getFqcnList')->willReturn([Gateway::class]);
 		$gatewayFactory->method('get')->with(Gateway::class)->willReturn($gateway);
-		return [$gateway, $gatewayFactory, new GatewayConfigService($appConfig, $gatewayFactory), $client];
+		return [$gateway, $gatewayFactory, new GatewayConfigService($appConfig, $gatewayFactory, $this->createStub(AuditLogger::class)), $client];
 	}
 
 	public static function existingConfigurations(): array {
