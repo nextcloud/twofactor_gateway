@@ -69,7 +69,7 @@ OC.L10N.register(
     "Provider" : "Anbieter",
     "Select a provider …" : "Einen Anbieter auswählen …",
     "Select an option …" : "Eine Option auswählen …",
-    "Label" : "Kennzeichnung",
+    "Label" : "Beschriftung",
     "e.g. Production, Client A …" : "z. B. Produktion, Kunde A …",
     "Restrict to groups …" : "Auf Gruppen beschränken …",
     "Choose the initial group scope for this instance. Delegated admins must select at least one managed group." : "Den anfänglichen Gruppenbereich für diese Instanz auswählen. Die delegierte Administration muss mindestens eine verwaltete Gruppe auswählen.",
