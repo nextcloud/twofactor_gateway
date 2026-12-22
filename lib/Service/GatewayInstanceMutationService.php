@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Service;
 
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
+use OCA\TwoFactorGateway\Provider\Gateway\IGatewayConfigurationValidator;
 use OCP\IUser;
 
 /**
@@ -36,6 +37,9 @@ class GatewayInstanceMutationService {
 	public function createInstance(?IUser $actor, IGateway $gateway, string $label, array $config, array $groupIds, int $priority): array {
 		$record = $this->gatewayLock->run($gateway->getProviderId(), function () use ($actor, $gateway, $label, $config, $groupIds, $priority): array {
 			$this->assertCanWrite($actor, $gateway, $config, $groupIds);
+			if ($gateway instanceof IGatewayConfigurationValidator) {
+				$config = $gateway->validateConfiguration($config);
+			}
 			return $this->configService->createInstance($gateway, $label, $config, $groupIds, $priority, $actor?->getUID());
 		});
 		$this->syncService->syncAfterConfigurationChange($gateway);
@@ -49,8 +53,12 @@ class GatewayInstanceMutationService {
 	 */
 	public function updateInstance(?IUser $actor, IGateway $gateway, string $instanceId, string $label, array $config, array $groupIds, int $priority): array {
 		$record = $this->gatewayLock->run($gateway->getProviderId(), function () use ($actor, $gateway, $instanceId, $label, $config, $groupIds, $priority): array {
-			$this->permissions->assertCanEditInstance($actor, $this->configService->getInstance($gateway, $instanceId));
+			$previous = $this->configService->getInstance($gateway, $instanceId);
+			$this->permissions->assertCanEditInstance($actor, $previous);
 			$this->assertCanWrite($actor, $gateway, $config, $groupIds);
+			if ($gateway instanceof IGatewayConfigurationValidator) {
+				$config = $gateway->validateConfiguration($config, $previous['config']);
+			}
 			return $this->configService->updateInstance($gateway, $instanceId, $label, $config, $groupIds, $priority);
 		});
 		$this->syncService->syncAfterConfigurationChange($gateway);

@@ -43,6 +43,22 @@ vi.mock('@nextcloud/vue/components/NcTextField', () => ({
 	}),
 }))
 
+vi.mock('@nextcloud/vue/components/NcPopover', () => ({
+	default: defineComponent({ template: '<div><slot name="trigger" :attrs="{}" /><slot /></div>' }),
+}))
+
+vi.mock('@nextcloud/vue/components/NcCheckboxRadioSwitch', () => ({
+	default: defineComponent({
+		props: ['disabled', 'modelValue', 'value'],
+		emits: ['update:modelValue'],
+		template: '<label><input type="radio" :checked="modelValue === value" :disabled="disabled" @change="$emit(\'update:modelValue\', value)" /><slot /></label>',
+	}),
+}))
+
+vi.mock('vue-material-design-icons/HelpCircleOutline.vue', () => ({
+	default: defineComponent({ template: '<span />' }),
+}))
+
 describe('WhatsApp Business SetupPanel', () => {
 	it('cleans up the temporary token session after discovery fails', async () => {
 		const cancelInteractiveSetup = vi.fn().mockResolvedValue({ status: 'ok' })
@@ -69,27 +85,60 @@ describe('WhatsApp Business SetupPanel', () => {
 		expect(vm.wizardSessionId).toBe('')
 	})
 
-	it('uses a parameterized manual template placeholder', async () => {
-		const gatewayAdminApi = createGatewayAdminApi({
-			startInteractiveSetup: vi.fn(),
-			interactiveSetupStep: vi.fn(),
-			cancelInteractiveSetup: vi.fn(),
-		})
+	const compatible = { name: 'z_otp', language: 'pt_BR', status: 'APPROVED', category: 'AUTHENTICATION', is_selectable: true }
+	const incompatible = {
+		name: 'a_notification', language: 'pt_BR', status: 'APPROVED', category: 'UTILITY', is_selectable: false,
+		rejection_codes: ['not_authentication', 'body_parameters', 'unsupported_otp_button'],
+	}
 
+	async function mountSelection(templates: object[]) {
+		const interactiveSetupStep = vi.fn().mockResolvedValue({ status: 'ok', step: 'complete', result: {} })
+		const gatewayAdminApi = createGatewayAdminApi({ startInteractiveSetup: vi.fn(), interactiveSetupStep, cancelInteractiveSetup: vi.fn() })
 		const wrapper = mount(SetupPanel, {
-			props: {
-				gatewayId: 'whatsapp',
-				providerId: 'whatsappbusiness',
-				config: {},
-				canStart: true,
-			},
-			global: {
-				provide: {
-					[gatewayAdminApiKey as symbol]: gatewayAdminApi,
-				},
-			},
+			props: { gatewayId: 'whatsapp', providerId: 'whatsappbusiness', config: {}, canStart: true },
+			global: { provide: { [gatewayAdminApiKey as symbol]: gatewayAdminApi } },
 		})
+		await wrapper.setData({ wizardSessionId: 'session', wizardStep: 'template_selection', wizardTemplates: templates })
+		return { wrapper, interactiveSetupStep }
+	}
 
-		expect((wrapper.vm as unknown as { manualTemplateNamePlaceholder: string }).manualTemplateNamePlaceholder).toBe('e.g. verification_code_v1')
+	it('orders compatible templates first and explains all incompatibilities', async () => {
+		const { wrapper, interactiveSetupStep } = await mountSelection([incompatible, compatible])
+		const options = wrapper.findAll('.template-option')
+		expect(options[0].text()).toContain('z_otp')
+		expect(options[1].text()).toContain('a_notification')
+		expect(options[1].find('input').attributes('disabled')).toBeDefined()
+		expect(options[1].text()).toContain('Template category must be AUTHENTICATION.')
+		expect(options[1].text()).toContain('Template must contain exactly one positional body variable {{1}}.')
+		expect(options[1].text()).toContain('Only one Copy Code OTP button at index zero is supported.')
+		expect(wrapper.text()).toContain('Authentication templates are approved by Meta')
+		await options[0].find('input').setValue(true)
+		const button = wrapper.findAll('button').find(b => b.text() === 'Use this template')!
+		expect(button.attributes('disabled')).toBeUndefined()
+		await button.trigger('click')
+		expect(interactiveSetupStep).toHaveBeenCalledWith('whatsapp', 'session', 'finalize', {
+			provider: 'whatsappbusiness', templateName: 'z_otp', templateLanguage: 'pt_BR', skipAuthentication: 'false',
+		})
+	})
+
+	it.each([
+		['incompatible', [incompatible], 'a_notification|pt_BR'],
+		['empty catalog', [], 'unverified|pt_BR'],
+		['missing selection', [compatible], ''],
+	])('prevents finalization of %s', async (_name, templates, selection) => {
+		const { wrapper, interactiveSetupStep } = await mountSelection(templates)
+		await wrapper.setData({ wizardSelectedTemplate: selection })
+		const button = wrapper.findAll('button').find(b => b.text() === 'Use this template')!
+		expect(button.attributes('disabled')).toBeDefined()
+		await button.trigger('click')
+		expect(interactiveSetupStep).not.toHaveBeenCalled()
+	})
+
+	it('allows explicit transport-only setup even with an empty catalog', async () => {
+		const { wrapper, interactiveSetupStep } = await mountSelection([])
+		await wrapper.findAll('button').find(b => b.text() === 'Continue without authentication')!.trigger('click')
+		expect(interactiveSetupStep).toHaveBeenCalledWith('whatsapp', 'session', 'finalize', {
+			provider: 'whatsappbusiness', templateName: '', templateLanguage: '', skipAuthentication: 'true',
+		})
 	})
 })

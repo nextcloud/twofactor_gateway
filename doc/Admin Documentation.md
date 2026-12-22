@@ -114,13 +114,15 @@ After selecting a phone number, the wizard displays available templates in the l
 - **Template language** (e.g., `pt_BR`)
 - **Approval status** (e.g., `APPROVED`, `PENDING`, `REJECTED`)
 
-**Only approved templates are selectable.** The wizard automatically filters and disables templates that:
+**Only compatible authentication templates are selectable.** Compatible templates appear first; incompatible templates remain visible with an explanation of every failed requirement. A compatible template must have:
 
-- Have status `REJECTED` (template did not pass Meta review; contact Meta Support)
-- Have status `PENDING` (template is awaiting review; templates usually approve within 24 hours)
-- Have status `DRAFT` (template not submitted; submit for review in WhatsApp Manager)
+- Meta approval status `APPROVED` and category `AUTHENTICATION`.
+- Exactly one positional body placeholder `{{1}}`, for the verification code.
+- A single supported Copy Code OTP button at index zero, without other required parameters.
 
-Templates must have exactly one body variable placeholder `{{1}}`. For Two Factor Gateway, this variable receives the verification code at send time.
+The server verifies the template against the Meta catalog when saving changed authentication settings. If the gateway is used exclusively by another application, choose **Continue without authentication**. The transport remains available for application messages using their own template, language, category and parameters; OTP tests and new authentication routing are unavailable for that instance.
+
+Existing configurations are not silently rewritten on upgrade. If an old default template is not classified as authentication, configure an approved authentication template before using the administrative OTP test. Existing application-specific template overrides remain independent.
 
 ##### Finalizing the setup
 
@@ -142,8 +144,8 @@ You will be prompted for:
 * **WhatsApp Business access token**: a System User token with Cloud API permissions
 * **WhatsApp Business account ID (WABA ID)** *(optional)*: obtained via auto-discovery or from Business Manager. If skipped, the wizard will attempt auto-discovery. If auto-discovery fails (permission denied), you must provide this ID.
 * **Phone number ID**: the phone number ID from the discovered list (or manually obtained from WhatsApp Manager)
-* **Template name**: the exact name of an approved template (e.g., `verification_code_v1`)
-* **Template language code**: the exact locale matching the template configuration (e.g., `pt_BR`, `en_US`, `es_ES`)
+* **Template name** *(optional for application-only messaging)*: the exact name of an approved AUTHENTICATION template (e.g., `verification_code_v1`)
+* **Template language code** *(required when a template name is provided)*: the exact locale matching the template configuration (e.g., `pt_BR`, `en_US`, `es_ES`)
 
 #### Obtaining the WABA ID manually (if auto-discovery fails)
 

@@ -122,6 +122,20 @@ describe('GatewayInstanceCard', () => {
 		expect(buttons.some((b) => b.attributes('title') === 'tr:Set as default')).toBe(true)
 	})
 
+	it.each([
+		['unconfigured', {}, true],
+		['utility', { template_name: 'notice', template_language: 'pt_BR', template_category: 'UTILITY' }, true],
+		['legacy', { template_name: 'notice', template_language: 'pt_BR' }, true],
+		['authentication', { template_name: 'auth', template_language: 'pt_BR', template_category: 'AUTHENTICATION' }, false],
+	] as const)('controls the OTP test for a %s WhatsApp Business template', (_case, config, disabled) => {
+		const wrapper = mount(GatewayInstanceCard, {
+			props: { instance: makeInstance({ providerId: 'whatsappbusiness', config: { ...config } }), fields },
+		})
+		const button = wrapper.findAll('button').find(b => b.attributes('title') === 'tr:Test this instance')
+		expect(button?.attributes('disabled') !== undefined).toBe(disabled)
+		expect(wrapper.text().includes('Authentication template required for OTP tests')).toBe(disabled)
+	})
+
 	it('disables the test button when the instance is incomplete', () => {
 		const wrapper = mount(GatewayInstanceCard, {
 			props: { instance: makeInstance({ isComplete: false }), fields },

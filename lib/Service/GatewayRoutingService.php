@@ -12,6 +12,7 @@ namespace OCA\TwoFactorGateway\Service;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
+use OCA\TwoFactorGateway\Provider\Gateway\IAuthenticationGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IProviderCatalogGateway;
 use OCP\IGroupManager;
@@ -111,6 +112,14 @@ class GatewayRoutingService {
 
 		if ($allCandidates === []) {
 			return [];
+		}
+
+		$allCandidates = array_values(array_filter($allCandidates,
+			static fn (GatewayRouteCandidate $candidate): bool => !$candidate->gateway instanceof IAuthenticationGateway
+				|| $candidate->gateway->supportsAuthentication($candidate->instance->config),
+		));
+		if ($allCandidates === []) {
+			throw new MessageTransmissionException('No configured gateway instance supports authentication.');
 		}
 
 		$userGroupIds = array_fill_keys($this->groupManager->getUserGroupIds($user), true);
