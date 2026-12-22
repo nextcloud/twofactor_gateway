@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -25,12 +27,18 @@ class GatewayConfigServiceTest extends AppTestCase {
 	private GatewayConfigService $service;
 	private GatewayFactory&MockObject $gatewayFactory;
 	private IAppConfig $appConfig;
+	/** @var list<array{Operation, string, array<string, string|int>}> */
+	private array $auditEntries = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		$this->appConfig = $this->makeInMemoryAppConfig();
 		$this->gatewayFactory = $this->createMock(GatewayFactory::class);
-		$this->service = new GatewayConfigService($this->appConfig, $this->gatewayFactory);
+		$auditLogger = $this->createMock(AuditLogger::class);
+		$auditLogger->method('log')->willReturnCallback(function (Operation $operation, string $message, array $parameters = []): void {
+			$this->auditEntries[] = [$operation, $message, $parameters];
+		});
+		$this->service = new GatewayConfigService($this->appConfig, $this->gatewayFactory, $auditLogger);
 	}
 
 	private function makeGatewayMock(string $id, string $name, array $fieldDefs): IGateway&MockObject {
@@ -308,6 +316,46 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$fetched = $this->service->getInstance($gateway, $created['id']);
 		$this->assertSame(['staff'], $fetched['groupIds']);
 		$this->assertSame(30, $fetched['priority']);
+
+		$this->assertSame([
+			[Operation::InstanceCreated, 'Gateway instance "%s" of gateway "%s" created with groups [%s] and priority %s', [
+				'instanceId' => $created['id'],
+				'gateway' => 'sms',
+				'groupIds' => 'admins, ops',
+				'priority' => 15,
+			]],
+			[Operation::InstanceUpdated, 'Gateway instance "%s" of gateway "%s" updated with groups [%s] and priority %s', [
+				'instanceId' => $created['id'],
+				'gateway' => 'sms',
+				'groupIds' => 'staff',
+				'priority' => 30,
+			]],
+		], $this->auditEntries);
+	}
+
+	public function testInstanceChangesNeverLogConfigurationValues(): void {
+		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
+			['field' => 'token', 'prompt' => 'Token'],
+		]);
+
+		$created = $this->service->createInstance($gateway, 'Bot', ['token' => 'synthetic-secret-token']);
+		$this->service->updateInstance($gateway, $created['id'], 'Bot', ['token' => 'other-synthetic-secret']);
+
+		$this->assertCount(2, $this->auditEntries);
+		$logged = json_encode($this->auditEntries, JSON_THROW_ON_ERROR);
+		$this->assertStringNotContainsString('synthetic-secret-token', $logged);
+		$this->assertStringNotContainsString('other-synthetic-secret', $logged);
+	}
+
+	public function testFailedUpdateIsNotLogged(): void {
+		$gateway = $this->makeGatewayMock('sms', 'SMS', []);
+
+		try {
+			$this->service->updateInstance($gateway, 'nonexistent', 'Label', []);
+			$this->fail('Expected GatewayInstanceNotFoundException');
+		} catch (GatewayInstanceNotFoundException) {
+			$this->assertSame([], $this->auditEntries);
+		}
 	}
 
 	public function testDeleteInstanceRemovesItFromList(): void {
@@ -316,10 +364,14 @@ class GatewayConfigServiceTest extends AppTestCase {
 		]);
 		$created = $this->service->createInstance($gateway, 'MySignal', ['number' => '+1234567890']);
 
+		$this->auditEntries = [];
 		$this->service->deleteInstance($gateway, $created['id']);
 
 		$instances = $this->service->listInstances($gateway);
 		$this->assertCount(0, $instances);
+		$this->assertSame([
+			[Operation::InstanceDeleted, 'Gateway instance "%s" of gateway "%s" deleted', ['instanceId' => $created['id'], 'gateway' => 'signal']],
+		], $this->auditEntries);
 	}
 
 	public function testDeleteInstanceThrowsWhenNotFound(): void {
@@ -327,9 +379,12 @@ class GatewayConfigServiceTest extends AppTestCase {
 			['field' => 'number', 'prompt' => 'Number'],
 		]);
 
-		$this->expectException(GatewayInstanceNotFoundException::class);
-
-		$this->service->deleteInstance($gateway, 'nonexistent');
+		try {
+			$this->service->deleteInstance($gateway, 'nonexistent');
+			$this->fail('Expected GatewayInstanceNotFoundException');
+		} catch (GatewayInstanceNotFoundException) {
+			$this->assertSame([], $this->auditEntries);
+		}
 	}
 
 	public function testSetDefaultInstanceUpdatesDefaultFlag(): void {
@@ -339,12 +394,28 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$first = $this->service->createInstance($gateway, 'First', ['url' => 'https://first.example.com']);
 		$second = $this->service->createInstance($gateway, 'Second', ['url' => 'https://second.example.com']);
 
+		$this->auditEntries = [];
 		$this->service->setDefaultInstance($gateway, $second['id']);
 
 		$instances = $this->service->listInstances($gateway);
 		$instancesByLabel = array_column($instances, null, 'label');
 		$this->assertFalse($instancesByLabel['First']['default']);
 		$this->assertTrue($instancesByLabel['Second']['default']);
+		$this->assertSame([
+			[Operation::InstanceDefaultSet, 'Gateway instance "%s" of gateway "%s" set as default', ['instanceId' => $second['id'], 'gateway' => 'sms']],
+		], $this->auditEntries);
+	}
+
+	public function testSettingTheCurrentDefaultAgainIsNotLogged(): void {
+		$gateway = $this->makeGatewayMock('sms', 'SMS', [
+			['field' => 'url', 'prompt' => 'URL'],
+		]);
+		$first = $this->service->createInstance($gateway, 'First', ['url' => 'https://first.example.com']);
+		$this->auditEntries = [];
+
+		$this->service->setDefaultInstance($gateway, $first['id']);
+
+		$this->assertSame([], $this->auditEntries);
 	}
 
 	public function testSetDefaultInstanceThrowsWhenNotFound(): void {
