@@ -1,0 +1,25 @@
+OC.L10N.register(
+    "twofactor_gateway",
+    {
+    "Disabled" : "Dinyahdayakan",
+    "Configured" : "Dikonfigurasikan",
+    "Edit" : "Sunting",
+    "Delete" : "Padam",
+    "Groups" : "Kumpulan",
+    "Saving …" : "Menyimpan …",
+    "Save" : "Simpan",
+    "Label" : "Label",
+    "Cancel" : "Cancel",
+    "Close" : "Tutup",
+    "Device" : "Peranti",
+    "Phone number" : "Nombor telefon",
+    "Back" : "Kembali",
+    "Continue" : "Teruskan",
+    "Language" : "Bahasa",
+    "Retry" : "Cuba semula",
+    "Verify" : "Sahkan",
+    "Confirm" : "Sahkan",
+    "Disable" : "Nyahaktif",
+    "Submit" : "Hantar"
+},
+"nplurals=1; plural=0;");
