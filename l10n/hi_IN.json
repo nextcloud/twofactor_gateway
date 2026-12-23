@@ -1,0 +1,24 @@
+{ "translations": {
+    "Disabled" : "अक्षम",
+    "Configured" : "कॉन्फ़िगर किया गया",
+    "Edit" : "संपादित करें",
+    "Delete" : "Delete",
+    "Groups" : "समूह",
+    "Saving …" : "सहेजा जा रहा है …",
+    "Save" : "Save",
+    "Label" : "लेबल",
+    "Cancel" : "Cancel",
+    "Close" : "Close",
+    "Device" : "डिवाइस",
+    "Phone number" : "फ़ोन नंबर",
+    "Back" : "वापस",
+    "Continue" : "जारी रखें",
+    "Language" : "भाषा",
+    "Retry" : "पुनः प्रयास करें",
+    "Enable" : "सक्षम करें",
+    "Verify" : "सत्यापित करें",
+    "Confirm" : "पुष्टि करें",
+    "Disable" : "अक्षम करें",
+    "Submit" : "सबमिट करें"
+},"pluralForm" :"nplurals=2; plural=(n != 1);"
+}
