@@ -12,6 +12,8 @@ OC.L10N.register(
     "Reference" : "Referenz",
     "Collapse" : "Zesumme falen",
     "Close" : "Zoumaachen",
+    "Phone number" : "Telefonsnummer",
+    "Back" : "Zréck",
     "Continue" : "Weider",
     "Language" : "Sprooch",
     "Retry" : "Widderhuelen",
