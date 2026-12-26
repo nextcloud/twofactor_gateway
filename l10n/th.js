@@ -13,6 +13,7 @@ OC.L10N.register(
     "Close" : "ปิด",
     "Device" : "อุปกรณ์",
     "Phone number" : "หมายเลขโทรศัพท์",
+    "Back" : "ย้อนกลับ",
     "Continue" : "ดำเนินการต่อ",
     "Header" : "ส่วนหัว",
     "Language" : "ภาษา",
