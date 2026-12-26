@@ -11,9 +11,11 @@ OC.L10N.register(
     "Close" : "Clauder",
     "Device" : "Dispositivo",
     "Phone number" : "Numero de telephono",
+    "Back" : "Retro",
     "Language" : "Lingua",
     "Confirm" : "Confirmar",
     "Disable" : "Disactivar",
-    "Authentication code" : "Codice de authentication"
+    "Authentication code" : "Codice de authentication",
+    "Submit" : "Submitte"
 },
 "nplurals=2; plural=(n != 1);");
