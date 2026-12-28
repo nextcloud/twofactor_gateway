@@ -15,6 +15,7 @@ OC.L10N.register(
     "Back" : "Nazad",
     "Continue" : "Nastavi",
     "Language" : "Jezik",
+    "Retry" : "Retry",
     "Disable" : "Onemogući",
     "Submit" : "Pošalji"
 },

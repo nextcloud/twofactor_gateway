@@ -12,6 +12,7 @@ OC.L10N.register(
     "Device" : "උපාංගය",
     "Phone number" : "දුරකථන අංකය",
     "Back" : "ආපසු",
+    "Continue" : "Continue",
     "Body" : "අන්තර්ගතය",
     "Language" : "භාෂාව",
     "Retry" : "නැවත උත්සාහ කරන්න",

@@ -13,6 +13,7 @@ OC.L10N.register(
     "Device" : "Dispositivo",
     "Phone number" : "Número telefónico",
     "Back" : "Atrás",
+    "Continue" : "Continue",
     "Header" : "Encabezado",
     "Language" : "Idioma",
     "Retry" : "Reintentar",

@@ -1,5 +1,6 @@
 { "translations": {
     "Enabled" : "Yoqilgan",
+    "Disabled" : "Disabled",
     "Edit" : "Tahrirlash",
     "Delete" : "Oʻchirish",
     "Groups" : "Groups",
