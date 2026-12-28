@@ -59,7 +59,7 @@
 
 <script>
 import axios from '@nextcloud/axios'
-import { generateOcsUrl } from '@nextcloud/router'
+import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
@@ -109,7 +109,7 @@ export default {
 			this.loading = false
 			return
 		}
-		axios.get(generateOcsUrl('/apps/twofactor_gateway/settings/{gateway}/verification', { gateway: this.gatewayName }))
+		axios.get(generateUrl('/apps/twofactor_gateway/login-setup/{gateway}/verification', { gateway: this.gatewayName }))
 			.then(({ data }) => {
 				if (data.state === 2) {
 					this.state = 2
@@ -125,7 +125,7 @@ export default {
 		verify() {
 			this.submitting = true
 			this.verificationError = ''
-			axios.post(generateOcsUrl('/apps/twofactor_gateway/settings/{gateway}/verification/start', { gateway: this.gatewayName }), {
+			axios.post(generateUrl('/apps/twofactor_gateway/login-setup/{gateway}/verification/start', { gateway: this.gatewayName }), {
 				identifier: this.identifier,
 			})
 				.then(({ data }) => {
@@ -141,7 +141,7 @@ export default {
 		confirm() {
 			this.submitting = true
 
-			axios.post(generateOcsUrl('/apps/twofactor_gateway/settings/{gateway}/verification/finish', { gateway: this.gatewayName }), {
+			axios.post(generateUrl('/apps/twofactor_gateway/login-setup/{gateway}/verification/finish', { gateway: this.gatewayName }), {
 				verificationCode: this.confirmationCode,
 			})
 				.then(() => {
