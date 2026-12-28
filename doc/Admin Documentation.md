@@ -404,6 +404,56 @@ occ twofactorauth:gateway:configure xmpp
 
 ## SMS and telephony gateways
 
+### Generic HTTP API
+URL: any SMS API that takes the phone number and the text as request parameters
+Stability: Experimental
+
+Use this provider for an SMS service, or your own gateway, that has no dedicated provider in this app.
+
+Interactive admin configuration:
+```bash
+occ twofactorauth:gateway:configure sms
+```
+
+Select `Generic HTTP API` and enter:
+* **URL** of the API (`http` or `https`)
+* **Request format**: `get` (query string), `form` (POST with form fields) or `json` (POST with a JSON body)
+* **Name of the phone number parameter** and **name of the message parameter**, as your API calls them
+* **Extra HTTP headers** and **extra parameters** (optional), as `name=value&other=value`. Inside a value, write `&` as `%26` and `%` as `%25`
+* **Success text** (optional): a text that the response contains only when the message was accepted, for APIs that answer HTTP 200 even on errors
+
+Any answer outside HTTP 2xx, redirects included, counts as a failure.
+
+With the number parameter `to`, the message parameter `text`, the extra header `X-Api-Key=secret` and the extra
+parameter `sender=Nextcloud`, the provider sends one of these requests:
+
+```
+# get
+GET https://sms.example.com/send?sender=Nextcloud&to=%2B4912345&text=123456%20is%20your%20verification%20code.
+X-Api-Key: secret
+
+# form
+POST https://sms.example.com/send
+X-Api-Key: secret
+Content-Type: application/x-www-form-urlencoded
+
+sender=Nextcloud&to=%2B4912345&text=123456+is+your+verification+code.
+
+# json
+POST https://sms.example.com/send
+X-Api-Key: secret
+Content-Type: application/json
+
+{"sender":"Nextcloud","to":"+4912345","text":"123456 is your verification code."}
+```
+
+Prefer `form` or `json` over HTTPS: with `get`, the code and the extra parameters are part of the URL, which servers
+and proxies usually write to their logs.
+
+Nextcloud blocks requests to local addresses by default. To use a gateway in your own network, set
+[`allow_local_remote_servers`](https://docs.nextcloud.com/server/latest/admin_manual/configuration_server/config_sample_php_parameters.html)
+to `true` in `config.php`. This setting applies to the whole server, not only to this app.
+
 ### SMSGlobal
 URL: https://www.smsglobal.com/
 Stability: Experimental

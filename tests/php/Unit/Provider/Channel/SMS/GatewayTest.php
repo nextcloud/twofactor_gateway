@@ -12,10 +12,12 @@ namespace OCA\TwoFactorGateway\Tests\Unit\Provider\Channel\SMS;
 use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Provider\Channel\SMS\Factory;
 use OCA\TwoFactorGateway\Provider\Channel\SMS\Gateway;
+use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\Drivers\GenericHttp;
 use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\Drivers\Sms77Io;
 use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
+use OCP\IAppConfig;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -55,5 +57,45 @@ final class GatewayTest extends AppTestCase {
 			'secret-key',
 			$appConfig->getValueString(Application::APP_ID, 'sms77io_api_key'),
 		);
+	}
+
+	public function testCliConfigureStoresNothingWhenTheProviderRejectsTheAnswers(): void {
+		$appConfig = $this->makeInMemoryAppConfig();
+		$gateway = $this->makeGenericHttpGateway($appConfig);
+
+		$input = new ArrayInput([]);
+		$stream = fopen('php://memory', 'r+');
+		$this->assertIsResource($stream);
+		fwrite($stream, "0\nnot-a-url\njson\nto\nmessage\n\n\n\n");
+		rewind($stream);
+		$input->setStream($stream);
+		$output = new BufferedOutput();
+
+		$this->assertSame(1, $gateway->cliConfigure($input, $output));
+		$this->assertStringContainsString('must be a valid http or https URL', $output->fetch());
+		$this->assertSame('', $appConfig->getValueString(Application::APP_ID, 'sms_provider_name'));
+		$this->assertSame('', $appConfig->getValueString(Application::APP_ID, 'generic_http_url'));
+	}
+
+	public function testValidateConfigurationUsesTheSelectedProvider(): void {
+		$appConfig = $this->makeInMemoryAppConfig();
+		$gateway = $this->makeGenericHttpGateway($appConfig);
+		$this->assertSame(['url' => 'x'], $gateway->validateConfiguration(['url' => 'x']));
+
+		$gateway->setProvider('generic_http');
+		$this->expectException(\InvalidArgumentException::class);
+		$gateway->validateConfiguration(['url' => 'x']);
+	}
+
+	private function makeGenericHttpGateway(IAppConfig $appConfig): Gateway {
+		$clientService = $this->createMock(IClientService::class);
+		$clientService->method('newClient')->willReturn($this->createMock(IClient::class));
+		$provider = new GenericHttp($clientService);
+		$provider->setAppConfig($appConfig);
+
+		$factory = $this->createMock(Factory::class);
+		$factory->method('getFqcnList')->willReturn([GenericHttp::class]);
+		$factory->method('get')->willReturn($provider);
+		return new Gateway($appConfig, $factory);
 	}
 }
