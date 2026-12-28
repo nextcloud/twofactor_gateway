@@ -1,25 +1,8 @@
 <?php
 
 /**
- * @copyright 2018 Christoph Wurst <christoph@winzerhof-wurst.at>
- *
- * @author 2018 Christoph Wurst <christoph@winzerhof-wurst.at>
- *
- * @license GNU AGPL version 3 or any later version
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
+ * SPDX-FileCopyrightText: 2018 Christoph Wurst <christoph@winzerhof-wurst.at>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 namespace OCA\TwoFactorGateway;
@@ -30,9 +13,47 @@ class PhoneNumberMask {
 	 * convert 123456789 to ******789
 	 */
 	public static function maskNumber(string $number): string {
+		$number = trim($number);
 		$length = strlen($number);
+		if ($length <= 3) {
+			return str_repeat('*', $length);
+		}
+
 		$start = $length - 3;
 
 		return str_repeat('*', $start) . substr($number, $start);
+	}
+
+	public static function maskIdentifier(string $identifier): string {
+		$identifier = trim($identifier);
+		if ($identifier === '') {
+			return '';
+		}
+
+		if (preg_match('/^\+?[0-9][0-9\s().-]*$/', $identifier) === 1) {
+			$digits = preg_replace('/\D+/', '', $identifier);
+			if (is_string($digits) && $digits !== '') {
+				$maskedDigits = self::maskNumber($digits);
+
+				return str_starts_with($identifier, '+')
+					? '+' . $maskedDigits
+					: $maskedDigits;
+			}
+		}
+
+		return self::maskTail($identifier);
+	}
+
+	public static function redactMessage(string $message): string {
+		return '[redacted]';
+	}
+
+	private static function maskTail(string $value): string {
+		$length = mb_strlen($value);
+		if ($length <= 3) {
+			return str_repeat('*', $length);
+		}
+
+		return str_repeat('*', $length - 3) . mb_substr($value, -3);
 	}
 }

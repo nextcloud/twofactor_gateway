@@ -3,66 +3,46 @@
 declare(strict_types=1);
 
 /**
- * @author Christoph Wurst <christoph@winzerhof-wurst.at>
- *
- * @license GNU AGPL version 3 or any later version
- *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License as
- * published by the Free Software Foundation, either version 3 of the
- * License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License
- * along with this program.  If not, see <http://www.gnu.org/licenses/>.
- *
+ * SPDX-FileCopyrightText: 2024 Christoph Wurst <christoph@winzerhof-wurst.at>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 namespace OCA\TwoFactorGateway\Service;
 
 use Exception;
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\IdentifierMissingException;
-use OCA\TwoFactorGateway\Exception\SmsTransmissionException;
+use OCA\TwoFactorGateway\Exception\InvalidProviderException;
+use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Exception\VerificationException;
-use OCA\TwoFactorGateway\Exception\VerificationTransmissionException;
-use OCA\TwoFactorGateway\Provider\Factory;
-use OCA\TwoFactorGateway\Service\Gateway\Factory as GatewayFactory;
+use OCA\TwoFactorGateway\PhoneNumberMask;
+use OCA\TwoFactorGateway\Provider\AProvider;
+use OCA\TwoFactorGateway\Provider\Factory as ProviderFactory;
+use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\State;
 use OCP\Authentication\TwoFactorAuth\IRegistry;
+use OCP\IL10N;
 use OCP\IUser;
 use OCP\Security\ISecureRandom;
+use Psr\Log\LoggerInterface;
 
 class SetupService {
-
-	/** @var StateStorage */
-	private $stateStorage;
-
-	/** @var GatewayFactory */
-	private $gatewayFactory;
-
-	/** @var Factory */
-	private $providerFactory;
-
-	/** @var ISecureRandom */
-	private $random;
-
-	/** @var IRegistry */
-	private $providerRegistry;
-
-	public function __construct(StateStorage $stateStorage,
-								GatewayFactory $gatewayFactory,
-								Factory $providerFactory,
-								ISecureRandom $random,
-								IRegistry $providerRegistry) {
-		$this->stateStorage = $stateStorage;
-		$this->gatewayFactory = $gatewayFactory;
-		$this->providerFactory = $providerFactory;
-		$this->random = $random;
-		$this->providerRegistry = $providerRegistry;
+	public function __construct(
+		private StateStorage $stateStorage,
+		private GatewayFactory $gatewayFactory,
+		private ProviderFactory $providerFactory,
+		private ISecureRandom $random,
+		private IRegistry $providerRegistry,
+		private IL10N $l10n,
+		private GatewayDispatchService $gatewayDispatchService,
+		private LoggerInterface $logger,
+		private GatewayInstanceRegistry $instanceRegistry,
+		private GatewayLock $gatewayLock,
+		private GatewayRuntimeAvailabilityService $availability,
+		private AuditLogger $auditLogger,
+	) {
 	}
 
 	public function getState(IUser $user, string $gatewayName): State {
@@ -84,47 +64,142 @@ class SetupService {
 
 	/**
 	 * Send out confirmation message and save current identifier in user settings
+	 *
+	 * @throws VerificationException
 	 */
 	public function startSetup(IUser $user, string $gatewayName, string $identifier): State {
+		// Also rejects catalog driver ids (e.g. gowhatsapp): the gateway factory
+		// resolves them, but they have no provider, so finishing would fail after
+		// the code was sent.
+		$provider = $this->resolveProvider($gatewayName);
+		$this->assertConfigured($gatewayName);
 		$verificationNumber = $this->random->generate(6, ISecureRandom::CHAR_DIGITS);
-		$gateway = $this->gatewayFactory->getGateway($gatewayName);
+		$gateway = $this->gatewayFactory->get($gatewayName);
 		try {
-			$gateway->send($user, $identifier, "$verificationNumber is your Nextcloud verification code.");
-		} catch (SmsTransmissionException $ex) {
-			throw new VerificationTransmissionException('could not send verification code');
+			$message = match ($gateway->getSettings()->allow_markdown ?? false) {
+				true => $this->l10n->t('`%s` is your verification code.', [$verificationNumber]),
+				default => $this->l10n->t('%s is your verification code.', [$verificationNumber]),
+			};
+			$this->gatewayDispatchService->sendForUser(
+				$user,
+				$gatewayName,
+				$identifier,
+				$message,
+				['code' => $verificationNumber],
+			);
+		} catch (MessageTransmissionException $ex) {
+			throw new VerificationException($ex->getMessage(), $ex->getCode(), $ex);
 		}
 
-		return $this->stateStorage->persist(
+		$previousIdentifier = $this->stateStorage->get($user, $gatewayName)->getIdentifier();
+		$state = $this->stateStorage->persist(
 			State::verifying($user, $gatewayName, $identifier, $verificationNumber)
 		);
+
+		// Login codes go to the stored identifier, so for an enabled gateway the change applies before it is verified
+		$isEnabled = $this->providerRegistry->getProviderStates($user)[$provider->getId()] ?? false;
+		if ($isEnabled && $previousIdentifier !== $identifier) {
+			$this->auditLogger->log(Operation::ProviderIdentifierChanged, 'Identifier of two-factor gateway "%s" changed by user "%s" to "%s"', [
+				'gateway' => $gatewayName,
+				'userId' => $user->getUID(),
+				'identifier' => PhoneNumberMask::maskIdentifier($identifier),
+			]);
+		}
+		return $state;
 	}
 
 	public function finishSetup(IUser $user, string $gatewayName, string $token): State {
-		$state = $this->stateStorage->get($user, $gatewayName);
-		if (is_null($state->getVerificationCode())) {
-			throw new Exception('no verification code set');
+		// Reject arbitrary gateway names before acquiring a lock.
+		$provider = $this->resolveProvider($gatewayName);
+		try {
+			$state = $this->gatewayLock->run($gatewayName, function () use ($user, $gatewayName, $token, $provider): State {
+				$this->assertConfigured($gatewayName);
+				if (!$this->availability->isAvailableForUser($user, $gatewayName)) {
+					throw new VerificationException($this->l10n->t('This gateway is not available for your account'));
+				}
+				$state = $this->stateStorage->get($user, $gatewayName);
+				if (is_null($state->getVerificationCode())) {
+					throw new VerificationException($this->l10n->t('no verification code set'));
+				}
+
+				if ($state->getVerificationCode() !== $token) {
+					throw new VerificationException($this->l10n->t('verification token mismatch'));
+				}
+
+				$this->providerRegistry->enableProviderFor($provider, $user);
+
+				try {
+					return $this->stateStorage->persist(
+						$state->verify()
+					);
+				} catch (Exception $e) {
+					throw new VerificationException($e->getMessage());
+				}
+			});
+		} catch (GatewayBusyException $e) {
+			throw new VerificationException($this->l10n->t('The gateway configuration is temporarily unavailable. Please try again.'), 0, $e);
 		}
 
-		if ($state->getVerificationCode() !== $token) {
-			throw new VerificationException('verification token mismatch');
+		$this->auditLogger->log(Operation::ProviderEnabled, 'Two-factor gateway "%s" enabled by user "%s" with identifier "%s"', [
+			'gateway' => $gatewayName,
+			'userId' => $user->getUID(),
+			'identifier' => PhoneNumberMask::maskIdentifier((string)$state->getIdentifier()),
+		]);
+		return $state;
+	}
+
+	/**
+	 * Unconfigured gateways are not registered as providers, so enabling one
+	 * would leave the user with a second factor that cannot be loaded at login.
+	 *
+	 * @throws VerificationException
+	 */
+	private function assertConfigured(string $gatewayName): void {
+		if (!$this->instanceRegistry->isConfigured($gatewayName)) {
+			throw new VerificationException($this->l10n->t('This gateway is not configured'));
 		}
+	}
 
-		$provider = $this->providerFactory->getProvider($gatewayName);
-		$this->providerRegistry->enableProviderFor($provider, $user);
+	/**
+	 * Check that the name belongs to a gateway with a two-factor provider.
+	 *
+	 * @throws VerificationException
+	 */
+	public function assertGatewayExists(string $gatewayName): void {
+		$this->resolveProvider($gatewayName);
+	}
 
-		return $this->stateStorage->persist(
-			$state->verify()
-		);
+	/**
+	 * @throws VerificationException
+	 */
+	private function resolveProvider(string $gatewayName): AProvider {
+		try {
+			/** @var AProvider */
+			return $this->providerFactory->get($gatewayName);
+		} catch (\InvalidArgumentException|InvalidProviderException $e) {
+			// Warning, not debug: the same exceptions come from a provider that fails to build.
+			$this->logger->warning('No two-factor provider for gateway {gateway}', ['gateway' => $gatewayName, 'exception' => $e]);
+			throw new VerificationException($this->l10n->t('Invalid gateway'));
+		}
 	}
 
 	public function disable(IUser $user, string $gatewayName): State {
-		$provider = $this->providerFactory->getProvider($gatewayName);
+		$provider = $this->resolveProvider($gatewayName);
 		$this->providerRegistry->enableProviderFor($provider, $user);
 		$this->providerRegistry->disableProviderFor($provider, $user);
 
+		try {
+			$state = $this->stateStorage->persist(
+				State::disabled($user, $gatewayName)
+			);
+		} catch (Exception $e) {
+			throw new VerificationException($e->getMessage());
+		}
 
-		return $this->stateStorage->persist(
-			State::disabled($user, $gatewayName)
-		);
+		$this->auditLogger->log(Operation::ProviderDisabled, 'Two-factor gateway "%s" disabled for user "%s"', [
+			'gateway' => $gatewayName,
+			'userId' => $user->getUID(),
+		]);
+		return $state;
 	}
 }

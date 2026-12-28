@@ -1,35 +1,70 @@
 {
   "name": "twofactor_gateway",
-  "version": "0.16.0",
+  "version": "6.0.0-dev.2",
   "description": "A two-factor auth provider for Nextcloud",
-  "main": "index.js",
-  "directories": {
-    "lib": "lib",
-    "test": "tests"
-  },
+  "type": "module",
   "scripts": {
-    "build": "./node_modules/webpack-cli/bin/cli.js --config js/webpack.prod.config.js",
-    "dev": "./node_modules/webpack-cli/bin/cli.js --config js/webpack.dev.config.js --watch",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "vite build --mode production",
+    "dev": "vite build --mode development",
+    "watch": "vite build --mode development --watch",
+    "docs:build": "mkdocs build --strict",
+    "docs:serve": "mkdocs serve",
+    "lint": "eslint",
+    "lint:fix": "eslint --fix",
+    "styleguide": "vue-styleguidist --config styleguide.config.cjs server",
+    "styleguide:build": "vue-styleguidist --config styleguide.config.cjs build",
+    "stylelint": "stylelint src/**/*.scss src/**/*.vue",
+    "stylelint:fix": "stylelint src/**/*.scss src/**/*.vue --fix",
+    "typescript:check": "tsc --noEmit -p tsconfig.json",
+    "typescript:generate": "npx openapi-typescript ./openapi.json -t -o src/types/openapi/openapi.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
   },
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/ChristophWurst/twofactor_gateway.git"
-  },
-  "author": "",
+  "browserslist": [
+    "extends @nextcloud/browserslist-config"
+  ],
+  "author": "Christoph Wurst <christoph@winzerhof-wurst.at>",
   "license": "AGPL-3.0",
   "dependencies": {
-    "css-loader": "^3.6.0",
-    "jquery": "^3.5.1",
-    "nextcloud_fetch": "^2.1.0",
-    "vue": "^2.6.11",
-    "vue-loader": "^15.9.2",
-    "vue-style-loader": "^4.1.2",
-    "vue-template-compiler": "^2.6.11"
+    "@nextcloud/axios": "^2.6.0",
+    "@nextcloud/initial-state": "^3.0.0",
+    "@nextcloud/l10n": "^3.4.1",
+    "@nextcloud/router": "^3.1.0",
+    "@nextcloud/vue": "^9.15.0",
+    "dompurify": "^3.5.1",
+    "markdown-it": "^15.0.3",
+    "vue": "^3.5.47",
+    "vue-material-design-icons": "^5.4.0",
+    "vuedraggable": "^4.1.0"
   },
   "devDependencies": {
-    "webpack": "^4.43.0",
-    "webpack-cli": "^3.3.11",
-    "webpack-merge": "^4.2.2"
+    "@nextcloud/browserslist-config": "^3.1.2",
+    "@nextcloud/eslint-config": "^9.1.0",
+    "@nextcloud/stylelint-config": "^3.2.2",
+    "@nextcloud/vite-config": "^2.5.4",
+    "@playwright/test": "^1.66.1",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vue/test-utils": "^2.6.0",
+    "@vue/tsconfig": "^0.9.1",
+    "css-loader": "^7.1.5",
+    "eslint": "^10.16.0",
+    "jsdom": "^31.2.0",
+    "openapi-typescript": "^7.13.0",
+    "process": "^0.11.10",
+    "sass": "^1.108.2",
+    "sass-loader": "^17.1.1",
+    "style-loader": "^4.0.0",
+    "ts-loader": "^9.6.2",
+    "vite-plugin-eslint": "^1.8.1",
+    "vite-plugin-stylelint": "^6.4.0",
+    "vitest": "^5.1.2",
+    "vue-loader": "^17.4.2",
+    "vue-styleguidist": "^4.72.4",
+    "webpack": "^5.113.0"
+  },
+  "engines": {
+    "node": "^24.0.0",
+    "npm": "^11.3.0"
   }
 }

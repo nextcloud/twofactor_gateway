@@ -1,5 +1,167 @@
+<!--
+ - SPDX-FileCopyrightText: 2020-2024 LibreCode coop and contributors
+ - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
 # Changelog
 All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and follows the requirements of the [Nextcloud Appstore Metadata specification](https://nextcloudappstore.readthedocs.io/en/latest/developer.html#changelog).
+
+Types of changes:
+- *Added* for new features.
+- *Changed* for changes in existing functionality.
+- *Deprecated* for soon-to-be removed features.
+- *Removed* for now removed features.
+- *Fixed* for any bug fixes.
+- *Security* in case of vulnerabilities. 
+
+## 5.0.1 - 2026-10-01
+### Fixed
+- persist the selected SMS provider during CLI configuration [#1213](https://github.com/nextcloud/twofactor_gateway/pull/1213)
+- reject provider drivers in admin gateway routes [#1216](https://github.com/nextcloud/twofactor_gateway/pull/1216)
+
+## 4.0.1 - 2026-10-01
+### Fixed
+- persist the selected SMS provider during CLI configuration [#1214](https://github.com/nextcloud/twofactor_gateway/pull/1214)
+- reject provider drivers in admin gateway routes [#1217](https://github.com/nextcloud/twofactor_gateway/pull/1217)
+
+## 3.4.1 - 2026-09-30
+### Fixed
+- persist the selected SMS provider during CLI configuration [#1215](https://github.com/nextcloud/twofactor_gateway/pull/1215)
+- reject provider drivers in admin gateway routes [#1218](https://github.com/nextcloud/twofactor_gateway/pull/1218)
+
+## 3.3.0 - 2026-05-11
+### Added
+- implement WhatsApp Business setup and UX [#1055](https://github.com/nextcloud/twofactor_gateway/pull/1055)
+
+### Changed
+- isolate GoWhatsApp driver internals [#1011](https://github.com/nextcloud/twofactor_gateway/pull/1011)
+- bump dependencies [#1018](https://github.com/nextcloud/twofactor_gateway/pull/1018) [#1028](https://github.com/nextcloud/twofactor_gateway/pull/1028) [#1027](https://github.com/nextcloud/twofactor_gateway/pull/1027) [#1016](https://github.com/nextcloud/twofactor_gateway/pull/1016) [#1015](https://github.com/nextcloud/twofactor_gateway/pull/1015) [#1014](https://github.com/nextcloud/twofactor_gateway/pull/1014) [#1024](https://github.com/nextcloud/twofactor_gateway/pull/1024) [#1037](https://github.com/nextcloud/twofactor_gateway/pull/1037) [#1026](https://github.com/nextcloud/twofactor_gateway/pull/1026) [#1017](https://github.com/nextcloud/twofactor_gateway/pull/1017)
+
+### Fixed
+- modernize sms77io driver to use seven.io endpoint and validate delivery [#1022](https://github.com/nextcloud/twofactor_gateway/pull/1022)
+- use server container instance of AdminNotificationFormatterRegistry [#1052](https://github.com/nextcloud/twofactor_gateway/pull/1052)
+
+## 2.5.0 - 2026-05-11
+### Added
+- implement WhatsApp Business setup and UX [#1055](https://github.com/nextcloud/twofactor_gateway/pull/1055)
+
+### Changed
+- isolate GoWhatsApp driver internals [#1011](https://github.com/nextcloud/twofactor_gateway/pull/1011)
+- bump dependencies [#1018](https://github.com/nextcloud/twofactor_gateway/pull/1018) [#1028](https://github.com/nextcloud/twofactor_gateway/pull/1028) [#1027](https://github.com/nextcloud/twofactor_gateway/pull/1027) [#1016](https://github.com/nextcloud/twofactor_gateway/pull/1016) [#1015](https://github.com/nextcloud/twofactor_gateway/pull/1015) [#1014](https://github.com/nextcloud/twofactor_gateway/pull/1014) [#1024](https://github.com/nextcloud/twofactor_gateway/pull/1024) [#1037](https://github.com/nextcloud/twofactor_gateway/pull/1037) [#1026](https://github.com/nextcloud/twofactor_gateway/pull/1026) [#1017](https://github.com/nextcloud/twofactor_gateway/pull/1017)
+
+### Fixed
+- modernize sms77io driver to use seven.io endpoint and validate delivery [#1022](https://github.com/nextcloud/twofactor_gateway/pull/1022)
+- use server container instance of AdminNotificationFormatterRegistry [#1052](https://github.com/nextcloud/twofactor_gateway/pull/1052)
+
+## 3.2.0 - 2026-04-22
+### Added
+- #994 add command descriptions
+- #1002 add admin settings ui for gateway multi-instance configuration
+
+### Changed
+- #1003 #1004 #1006 bump dependencies
+
+## 2.4.0 - 2026-04-22
+### Added
+- #993 add command descriptions
+- #1001 add admin settings ui for gateway multi-instance configuration
+
+### Changed
+- #1005 #1007 bump dependencies
+
+## 3.1.0 - 2026-04-14
+### Added
+- #968 add Cegedim Vortext SMS gateway
+
+### Changed
+- #983 add heuristic session health monitor for early logout detection
+- #938 #936 #934 #932 #939 #962 #948 #942 #945 #950 #949 #951 #946 #956 #961 #930 #955 #958 #959 #979 #980 #981 bump dependencies
+
+### Fixed
+- #966 fix lazy appconfig iscomplete regression
+
+## 2.3.0 - 2026-04-14
+### Added
+- #967 add Cegedim Vortext SMS gateway
+
+### Changed
+- #982 add heuristic session health monitor for early logout detection
+- #937 #935 #933 #941 #940 #964 #947 #943 #944 #954 #957 #952 #931 #960 #963 #953 #978 bump dependencies
+
+### Fixed
+- #965 fix lazy appconfig iscomplete regression
+
+## 3.0.1 - 2026-02-10
+### Changed
+- Make compatible with Go WhatsApp v8
+- Improve output of test command
+
+## 2.1.1 - 2026-02-10
+### Changed
+- Make compatible with Go WhatsApp v8
+- Improve output of test command
+
+## 1.1.1 - 2026-02-10
+### Changed
+- Make compatible with Go WhatsApp v8
+- Improve output of test command
+
+## 3.0.0 - 2026-01-28
+### Added
+- Say hello to Nextcloud 33!
+
+## 2.1.0 - 2025-12-18
+### Added
+- New gateway support for WhatsApp Web
+
+### Changed
+- Added support for verbose mode at status checks
+
+### Fixed
+- Test messages not being sent
+
+## 1.1.0 - 2025-12-18
+### Added
+- New gateway support for WhatsApp Web
+
+### Changed
+- Added support for verbose mode at status checks
+
+### Fixed
+- Test messages not being sent
+
+## 2.0.0 - 2025-10-13
+### Changed
+- Was made a very big refactor
+
+## 1.0.0 - 2025-10-13
+### Changed
+- Was made a very big refactor
+
+## 0.20.0 - 2020-08-26
+(no code changes, just version bump)
+### Added
+- Nextcloud 24 support
+- PHP 8.1 support
+### Removed
+- Nextcloud 18-20 support
+
+## (0.18.0 / 0.19.0 missing data)
+### Added
+- Nextcloud 23 support
+- PHP 8.0 support
+### Removed
+- PHP 7.2 support
+
+## 0.17.0 - 2020-08-26
+### Added
+- Nextcloud 20 support
+- Ability to remove gateways via the CLI
+- ClickSend.com SMS gateway
+### Removed
+- Nextcloud 16 support
+- Nextcloud 17 support
 
 ## 0.16.0 - 2020-04-17
 ### Added

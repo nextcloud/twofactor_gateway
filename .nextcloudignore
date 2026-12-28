@@ -1,12 +1,15 @@
+# SPDX-FileCopyrightText: 2025 Nextcloud GmbH and Nextcloud contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 /.babelrc.js
 /.eslintrc.js
 /.git
 /.github
 /.gitignore
+/.idea
 /.nextcloudignore
+/.php-cs-fixer.dist.php
 /.travis.yml
 /.tx
-/.scrutinizer.yml
 /build
 /ci
 /CONTRIBUTING.md

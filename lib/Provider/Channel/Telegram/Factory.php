@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2024 Christoph Wurst <christoph@winzerhof-wurst.at>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\TwoFactorGateway\Provider\Channel\Telegram;
+
+use OCA\TwoFactorGateway\Provider\Channel\AbstractCatalogFactory;
+use OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider\AProvider;
+
+/** @extends AbstractCatalogFactory<AProvider> */
+class Factory extends AbstractCatalogFactory {
+	#[\Override]
+	protected function getPrefix(): string {
+		return 'OCA\\TwoFactorGateway\\Provider\\Channel\\Telegram\\Provider\\Drivers\\';
+	}
+
+	#[\Override]
+	protected function getSuffix(): string {
+		return '';
+	}
+
+	#[\Override]
+	protected function getBaseClass(): string {
+		return AProvider::class;
+	}
+
+	#[\Override]
+	protected function resolveInstanceCacheKey(string $name, object $instance): string {
+		return $name;
+	}
+}

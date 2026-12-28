@@ -1,0 +1,10 @@
+{
+    "require": {
+        "humbug/php-scoper": "0.19.0"
+    },
+    "config": {
+        "platform": {
+            "php": "8.3"
+        }
+    }
+}

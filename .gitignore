@@ -1,12 +1,23 @@
+# SPDX-FileCopyrightText: 2025 LibreCode coop and contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 composer.phar
 
-/build
-/js/build
+/js
+/css
 
 /node_modules
-vendor/
+/vendor/
+/vendor-bin/**/vendor/
+/lib/Vendor/
+
 /nbproject/
+/.idea/
+.vscode
 
-/tests/clover.*
+/build/
 
-.php_cs.cache
+# Python caches from docs/tooling hooks
+__pycache__/
+*.py[cod]
+
+.php-cs-fixer.cache

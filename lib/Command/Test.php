@@ -3,30 +3,16 @@
 declare(strict_types=1);
 
 /**
- * @author Christoph Wurst <christoph@winzerhof-wurst.at>
- *
- * Nextcloud - Two-factor Gateway
- *
- * This code is free software: you can redistribute it and/or modify
- * it under the terms of the GNU Affero General Public License, version 3,
- * as published by the Free Software Foundation.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
- *
- * You should have received a copy of the GNU Affero General Public License, version 3,
- * along with this program.  If not, see <http://www.gnu.org/licenses/>
- *
+ * SPDX-FileCopyrightText: 2024 Christoph Wurst <christoph@winzerhof-wurst.at>
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 namespace OCA\TwoFactorGateway\Command;
 
-use OCA\TwoFactorGateway\Service\Gateway\IGateway;
-use OCA\TwoFactorGateway\Service\Gateway\Signal\Gateway as SignalGateway;
-use OCA\TwoFactorGateway\Service\Gateway\SMS\Gateway as SMSGateway;
-use OCA\TwoFactorGateway\Service\Gateway\Telegram\Gateway as TelegramGateway;
+use OCA\TwoFactorGateway\Exception\InvalidProviderException;
+use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
+use OCA\TwoFactorGateway\Provider\Gateway\Factory;
+use OCA\TwoFactorGateway\Provider\Gateway\ITestMessageProvider;
 use OCP\IUserManager;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
@@ -34,38 +20,24 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class Test extends Command {
-
-	/** @var SignalGateway */
-	private $signalGateway;
-
-	/** @var SMSGateway */
-	private $smsGateway;
-
-	/** @var TelegramGateway */
-	private $telegramGateway;
-
-	/** @var IUserManager */
-	private $userManager;
-
-	public function __construct(SignalGateway $signalGateway,
-								SMSGateway $smsGateway,
-								TelegramGateway $telegramGateway,
-								IUserManager $userManager) {
+	public function __construct(
+		private IUserManager $userManager,
+		private Factory $gatewayFactory,
+	) {
 		parent::__construct('twofactorauth:gateway:test');
-		$this->signalGateway = $signalGateway;
-		$this->smsGateway = $smsGateway;
-		$this->telegramGateway = $telegramGateway;
-		$this->userManager = $userManager;
+		$this->setDescription('Send a test message through a gateway');
 
-		$this->addArgument(
-			'uid',
-			InputArgument::REQUIRED,
-			'The user id'
-		);
+		$fqcnList = $this->gatewayFactory->getFqcnList();
+		$gateways = [];
+		foreach ($fqcnList as $fqcn) {
+			$gateway = $this->gatewayFactory->get($fqcn);
+			$gateways[$gateway->getProviderId()] = $gateway;
+		}
+
 		$this->addArgument(
 			'gateway',
 			InputArgument::REQUIRED,
-			'The name of the gateway, e.g. sms, signal, telegram, etc.'
+			'The name of the gateway: ' . implode(', ', array_keys($gateways))
 		);
 		$this->addArgument(
 			'identifier',
@@ -74,33 +46,75 @@ class Test extends Command {
 		);
 	}
 
-	protected function execute(InputInterface $input, OutputInterface $output) {
-		$uid = $input->getArgument('uid');
-		$user = $this->userManager->get($uid);
-		if (is_null($user)) {
-			$output->writeln("<error>Invalid UID</error>");
-			return;
-		}
+	#[\Override]
+	protected function execute(InputInterface $input, OutputInterface $output): int {
 		$gatewayName = $input->getArgument('gateway');
-		$identifier = $input->getArgument('identifier');
+		$identifier = $this->normalizeIdentifier((string)$gatewayName, (string)$input->getArgument('identifier'));
 
-		/** @var IGateway $gateway */
-		$gateway = null;
-		switch ($gatewayName) {
-			case 'signal':
-				$gateway = $this->signalGateway;
-				break;
-			case 'sms':
-				$gateway = $this->smsGateway;
-				break;
-			case 'telegram':
-				$gateway = $this->telegramGateway;
-				break;
-			default:
-				$output->writeln("<error>Invalid gateway $gatewayName</error>");
-				return;
+		try {
+			$gateway = $this->gatewayFactory->get($gatewayName);
+			if (!$gateway->isComplete()) {
+				$output->writeln("<error>Gateway $gatewayName is not configured</error>");
+				return 1;
+			}
+		} catch (InvalidProviderException $e) {
+			$output->writeln("<error>{$e->getMessage()}</error>");
+			return 1;
 		}
 
-		$gateway->send($user, $identifier, 'Test');
+		try {
+			$test = $gateway instanceof ITestMessageProvider
+				? $gateway->createTestMessage()
+				: ['message' => 'Two Factor Gateway test message', 'extra' => []];
+		} catch (MessageTransmissionException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return Command::FAILURE;
+		}
+		$message = $test['message'];
+
+		$output->writeln('');
+		$output->writeln('<info>════════════════════════════════════════════════════════════════</info>');
+		$output->writeln('<info>  Two-Factor Gateway Test</info>');
+		$output->writeln('<info>════════════════════════════════════════════════════════════════</info>');
+		$output->writeln('');
+		$output->writeln('  <comment>Gateway:</comment>     ' . $gatewayName);
+		$output->writeln('  <comment>Recipient:</comment>   ' . $identifier);
+		$output->writeln('  <comment>Message:</comment>     ' . $message);
+		$output->writeln('');
+		$output->writeln('<info>Sending message...</info>');
+
+		try {
+			$gateway->send($identifier, $message, $test['extra']);
+		} catch (MessageTransmissionException $e) {
+			$output->writeln('<error>' . $e->getMessage() . '</error>');
+			return Command::FAILURE;
+		}
+
+		$output->writeln('');
+		$output->writeln('<info>✓ Message successfully sent!</info>');
+		$output->writeln('');
+
+		return 0;
+	}
+
+	private function normalizeIdentifier(string $gatewayName, string $identifier): string {
+		$identifier = trim($identifier);
+		if ($gatewayName !== 'telegram') {
+			return $identifier;
+		}
+
+		if ($identifier === '' || str_starts_with($identifier, '@') || str_starts_with($identifier, '+')) {
+			return $identifier;
+		}
+
+		if (preg_match('/^-?\d+$/', $identifier) === 1) {
+			return $identifier;
+		}
+
+		if (preg_match('/^[A-Za-z][A-Za-z0-9_]{2,}$/', $identifier) === 1) {
+			return '@' . $identifier;
+		}
+
+		return $identifier;
 	}
 }

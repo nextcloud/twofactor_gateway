@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2025 LibreCode coop and contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+version: 2
+updates:
+  - package-ecosystem: "composer"
+    directories:
+      - "/"
+      - "/vendor-bin/csfixer"
+      - "/vendor-bin/openapi-extractor"
+      - "/vendor-bin/phpmd"
+      - "/vendor-bin/php-scoper"
+      - "/vendor-bin/psalm"
+      - "/vendor-bin/telegram-client"
+      - "/vendor-bin/unit"
+    schedule:
+      interval: "daily"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "daily"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: daily
