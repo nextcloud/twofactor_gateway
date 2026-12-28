@@ -9,36 +9,48 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider\Drivers\WhatsAppBusiness;
 
-/** Pure policy: an empty rejection reason means the current sender can deliver the template. */
+/** Classifies templates against the gateway's authentication contract, not the transport API. */
 final class TemplateSelectionPolicy {
-	public static function rejectionReason(
+	/** @return list<string> */
+	public static function rejectionCodes(
 		string $status,
 		string $category,
 		TemplateComponentSummary $components,
-	): string {
+		string $parameterFormat = '',
+	): array {
+		$reasons = [];
 		if ($status !== 'APPROVED') {
-			return 'Template is not approved.';
+			$reasons[] = 'not_approved';
+		}
+		if ($category !== 'AUTHENTICATION') {
+			$reasons[] = 'not_authentication';
 		}
 		if ($components->hasUnsupportedComponent) {
-			return 'Template contains unsupported components.';
+			$reasons[] = 'unsupported_components';
 		}
-		if (!$components->hasSingleBodyVariable()) {
-			return 'Template must contain exactly one body variable {{1}}.';
+		if (($components->bodyKnown && !$components->hasSingleBodyVariable())
+			|| !in_array($parameterFormat, ['', 'POSITIONAL'], true)) {
+			$reasons[] = 'body_parameters';
 		}
 		if ($components->hasDynamicHeader || $components->hasDynamicButton) {
-			return 'Template requires header or button parameters this gateway cannot send.';
+			$reasons[] = 'dynamic_components';
 		}
+		if ($components->buttonsKnown && (!$components->hasCopyCodeButtonAtIndexZero() || $components->hasUnsupportedOtpButton)) {
+			$reasons[] = 'unsupported_otp_button';
+		}
+		return $reasons;
+	}
 
-		if ($category === 'AUTHENTICATION') {
-			if (!$components->hasCopyCodeButtonAtIndexZero() || $components->hasUnsupportedOtpButton) {
-				return 'Only one Copy Code OTP button at index zero is supported.';
-			}
-			return '';
-		}
-
-		if ($components->copyCodeButtonIndexes !== [] || $components->hasUnsupportedOtpButton) {
-			return 'OTP buttons require a supported authentication template.';
-		}
-		return '';
+	/** @param list<string> $codes */
+	public static function describe(array $codes): string {
+		return implode(' ', array_map(static fn (string $code): string => match ($code) {
+			'not_approved' => 'Template is not approved.',
+			'not_authentication' => 'Template category must be AUTHENTICATION.',
+			'unsupported_components' => 'Template contains unsupported or unavailable components.',
+			'body_parameters' => 'Template must contain exactly one positional body variable {{1}}.',
+			'dynamic_components' => 'Template requires header or button parameters this gateway cannot send.',
+			'unsupported_otp_button' => 'Only one Copy Code OTP button at index zero is supported.',
+			default => 'Template is not compatible with authentication.',
+		}, $codes));
 	}
 }
