@@ -18,6 +18,7 @@ namespace OCA\TwoFactorGateway\AuditLog;
 enum Operation: string {
 	case ProviderEnabled = 'twofactor_gateway.provider.enabled';
 	case ProviderDisabled = 'twofactor_gateway.provider.disabled';
+	case ProviderIdentifierChanged = 'twofactor_gateway.provider.identifier_changed';
 	case InstanceCreated = 'twofactor_gateway.instance.created';
 	case InstanceUpdated = 'twofactor_gateway.instance.updated';
 	case InstanceDeleted = 'twofactor_gateway.instance.deleted';
@@ -32,6 +33,7 @@ enum Operation: string {
 		return match ($this) {
 			self::ProviderEnabled => 'A user verified their identifier and enabled a gateway as second factor; the identifier is masked',
 			self::ProviderDisabled => 'A user disabled a gateway as second factor, or an admin disabled it for a user',
+			self::ProviderIdentifierChanged => 'A user with the gateway enabled as second factor changed their identifier, before verifying the new one; the identifier is masked',
 			self::InstanceCreated => 'A gateway instance was created in the admin settings or with occ twofactorauth:gateway:configure; configuration values are not logged',
 			self::InstanceUpdated => 'A gateway instance was changed in the admin settings or with occ twofactorauth:gateway:configure or twofactorauth:gateway:routing; configuration values are not logged',
 			self::InstanceDeleted => 'A gateway instance was deleted',

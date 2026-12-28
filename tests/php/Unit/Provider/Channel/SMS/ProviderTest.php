@@ -24,6 +24,7 @@ use OCP\ISession;
 use OCP\IUser;
 use OCP\Security\ISecureRandom;
 use OCP\Template\ITemplateManager;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
@@ -93,10 +94,13 @@ class ProviderTest extends TestCase {
 		$this->assertTrue($enabled);
 	}
 
-	public function testDisableForLogsWhenEnabled(): void {
+	/** The gateway stays enabled for a user who has not finished changing their identifier. */
+	#[TestWith([StateStorage::STATE_ENABLED])]
+	#[TestWith([StateStorage::STATE_VERIFYING])]
+	public function testDisableForLogsUnlessDisabled(int $state): void {
 		$user = $this->createMock(IUser::class);
 		$user->method('getUID')->willReturn('user123');
-		$this->stateStorage->method('get')->willReturn(new State($user, StateStorage::STATE_ENABLED, 'sms'));
+		$this->stateStorage->method('get')->willReturn(new State($user, $state, 'sms'));
 		$this->stateStorage->expects($this->once())->method('persist');
 		$this->auditLogger->expects($this->once())
 			->method('log')

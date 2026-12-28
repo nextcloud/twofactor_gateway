@@ -179,7 +179,8 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 	#[\Override]
 	public function disableFor(IUser $user) {
 		$state = $this->stateStorage->get($user, $this->getGatewayName());
-		if ($state->getState() === StateStorage::STATE_ENABLED) {
+		// A user who is changing their identifier is in the verifying state while the gateway is still enabled
+		if ($state->getState() !== StateStorage::STATE_DISABLED) {
 			$this->stateStorage->persist($state->disabled($user, $this->getGatewayName()));
 			$this->auditLogger->log(Operation::ProviderDisabled, 'Two-factor gateway "%s" disabled for user "%s"', [
 				'gateway' => $this->getGatewayName(),

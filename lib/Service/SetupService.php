@@ -71,7 +71,7 @@ class SetupService {
 		// Also rejects catalog driver ids (e.g. gowhatsapp): the gateway factory
 		// resolves them, but they have no provider, so finishing would fail after
 		// the code was sent.
-		$this->resolveProvider($gatewayName);
+		$provider = $this->resolveProvider($gatewayName);
 		$this->assertConfigured($gatewayName);
 		$verificationNumber = $this->random->generate(6, ISecureRandom::CHAR_DIGITS);
 		$gateway = $this->gatewayFactory->get($gatewayName);
@@ -91,9 +91,21 @@ class SetupService {
 			throw new VerificationException($ex->getMessage(), $ex->getCode(), $ex);
 		}
 
-		return $this->stateStorage->persist(
+		$previousIdentifier = $this->stateStorage->get($user, $gatewayName)->getIdentifier();
+		$state = $this->stateStorage->persist(
 			State::verifying($user, $gatewayName, $identifier, $verificationNumber)
 		);
+
+		// Login codes go to the stored identifier, so for an enabled gateway the change applies before it is verified
+		$isEnabled = $this->providerRegistry->getProviderStates($user)[$provider->getId()] ?? false;
+		if ($isEnabled && $previousIdentifier !== $identifier) {
+			$this->auditLogger->log(Operation::ProviderIdentifierChanged, 'Identifier of two-factor gateway "%s" changed by user "%s" to "%s"', [
+				'gateway' => $gatewayName,
+				'userId' => $user->getUID(),
+				'identifier' => PhoneNumberMask::maskIdentifier($identifier),
+			]);
+		}
+		return $state;
 	}
 
 	public function finishSetup(IUser $user, string $gatewayName, string $token): State {

@@ -144,6 +144,38 @@ class SetupServiceTest extends TestCase {
 		$this->assertEquals($state, $actualState);
 	}
 
+	public static function dataIdentifierChange(): array {
+		return [
+			'enabled, new identifier' => [true, '0123456000', true],
+			'enabled, same identifier' => [true, '0123456789', false],
+			'not enabled yet' => [false, '0123456000', false],
+		];
+	}
+
+	#[DataProvider('dataIdentifierChange')]
+	public function testStartSetupLogsIdentifierChangeOfEnabledGateway(bool $enabled, string $previous, bool $logged): void {
+		$user = $this->createMock(IUser::class);
+		$user->method('getUID')->willReturn('user123');
+		$provider = $this->createMock(AProvider::class);
+		$provider->method('getId')->willReturn('gateway_signal');
+		$this->providerFactory->method('get')->willReturn($provider);
+		$this->gatewayFactory->method('get')->willReturn($this->createMock(IGateway::class));
+		$this->random->method('generate')->willReturn('963852');
+		$this->registry->method('getProviderStates')->with($user)->willReturn(['gateway_signal' => $enabled]);
+		// An unfinished change: the state is no longer enabled, the gateway still is
+		$this->stateStorage->method('get')->willReturn(State::verifying($user, 'signal', $previous, '111111'));
+		$this->stateStorage->expects($this->once())->method('persist')->willReturnArgument(0);
+		$this->auditLogger->expects($logged ? $this->once() : $this->never())
+			->method('log')
+			->with(Operation::ProviderIdentifierChanged, 'Identifier of two-factor gateway "%s" changed by user "%s" to "%s"', [
+				'gateway' => 'signal',
+				'userId' => 'user123',
+				'identifier' => '*******789',
+			]);
+
+		$this->setupService->startSetup($user, 'signal', '0123456789');
+	}
+
 	public function testFinishSetupNoVerificationNumberSet() {
 		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$user = $this->createMock(IUser::class);

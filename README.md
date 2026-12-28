@@ -24,6 +24,7 @@ With the Auditing / Logging app (`admin_audit`) enabled, these actions are writt
 | --- | --- |
 | `twofactor_gateway.provider.enabled` | A user verifies their identifier and enables a gateway as second factor (the identifier is masked) |
 | `twofactor_gateway.provider.disabled` | A user disables a gateway as second factor, or an admin disables it for a user (`occ twofactorauth:disable`) |
+| `twofactor_gateway.provider.identifier_changed` | A user with the gateway enabled as second factor changes their identifier, logged before the new one is verified (the identifier is masked) |
 | `twofactor_gateway.instance.created` | A gateway instance is created in the admin settings or with `occ twofactorauth:gateway:configure` (configuration values are not logged) |
 | `twofactor_gateway.instance.updated` | A gateway instance is changed in the admin settings or with `occ twofactorauth:gateway:configure` or `occ twofactorauth:gateway:routing` (configuration values are not logged) |
 | `twofactor_gateway.instance.deleted` | A gateway instance is deleted |
