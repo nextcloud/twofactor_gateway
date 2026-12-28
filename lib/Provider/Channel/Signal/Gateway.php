@@ -78,10 +78,6 @@ class Gateway extends AGateway implements IInteractiveSetupGateway, ITestResultE
 	#[\Override]
 	public function send(string $identifier, string $message, array $extra = []): void {
 		$client = $this->clientService->newClient();
-
-		// look for 6 digits to hide the OTP code in the message
-		$message = preg_replace('/(\d{6})/', '||$1||', $message);
-		
 		// determine type of gateway
 
 		// test for native signal-cli JSON RPC.
@@ -144,9 +140,14 @@ class Gateway extends AGateway implements IInteractiveSetupGateway, ITestResultE
 					$json = [
 						// signal-cli-rest-api v2 expects recipients as a string array.
 						'recipients' => [$identifier],
-						'message' => $message, // add styling
-						'text_mode' => 'styled',
+						'message' => $message,
 					];
+					$code = (string)($extra['code'] ?? '');
+					if ($code !== '') {
+						// Only this API understands the spoiler markup, other gateways would show it literally.
+						$json['message'] = $this->hideCode($message, $code);
+						$json['text_mode'] = 'styled';
+					}
 					$account = $this->getAccount();
 					if ($account != self::ACCOUNT_UNNECESSARY) {
 						$json['number'] = $account;
@@ -198,6 +199,11 @@ class Gateway extends AGateway implements IInteractiveSetupGateway, ITestResultE
 				}
 			}
 		}
+	}
+
+	/** Wrap the code in spoiler markup, keeping the rest of the message literal. */
+	private function hideCode(string $message, string $code): string {
+		return str_replace($code, '||' . $code . '||', addcslashes($message, '*~`|'));
 	}
 
 	#[\Override]

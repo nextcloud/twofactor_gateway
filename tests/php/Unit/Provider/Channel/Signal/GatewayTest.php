@@ -158,6 +158,48 @@ class GatewayTest extends AppTestCase {
 		$gateway->send('+5511888777666', 'code 123');
 	}
 
+	public function testSendHidesCodeAsSpoilerForSignalCliRestApiV2(): void {
+		$gateway = $this->gateway->withRuntimeConfig([
+			'url' => 'http://signal.local',
+			'account' => '+5511999999999',
+		]);
+
+		$payload = [];
+		$this->client->method('post')
+			->willReturnCallback(function (string $url, array $options) use (&$payload) {
+				if ($url === 'http://signal.local/api/v1/rpc') {
+					return $this->createBodyResponse('{}', 404);
+				}
+				$payload = $options['json'];
+				return $this->createJsonResponse(['timestamp' => 123456], 201);
+			});
+		$this->client->method('get')
+			->willReturn($this->createJsonResponse(['versions' => ['v2']], 200));
+
+		$gateway->send('+5511888777666', "123456 is your code for My*Cloud 987654\n\n@cloud.local #123456", ['code' => '123456']);
+
+		$this->assertSame('styled', $payload['text_mode'] ?? null);
+		$this->assertSame("||123456|| is your code for My\\*Cloud 987654\n\n@cloud.local #||123456||", $payload['message'] ?? null);
+	}
+
+	public function testSendDoesNotUseSpoilerMarkupForNativeRpc(): void {
+		$gateway = $this->gateway->withRuntimeConfig([
+			'url' => 'http://signal.local',
+			'account' => '+5511999999999',
+		]);
+
+		$payload = [];
+		$this->client->method('post')
+			->willReturnCallback(function (string $url, array $options) use (&$payload) {
+				$payload = $options['json'];
+				return $this->createJsonResponse(['jsonrpc' => '2.0', 'result' => ['timestamp' => 123456]], 200);
+			});
+
+		$gateway->send('+5511888777666', '123456 is your code', ['code' => '123456']);
+
+		$this->assertSame('123456 is your code', $payload['params']['message'] ?? null);
+	}
+
 	public function testSendUsesGroupIdForNativeRpcWhenIdentifierLooksLikeSignalGroup(): void {
 		$groupIdentifier = base64_encode('group-identifier');
 		$gateway = $this->gateway->withRuntimeConfig([
