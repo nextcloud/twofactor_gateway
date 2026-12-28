@@ -15,7 +15,6 @@ use OCA\TwoFactorGateway\Service\SetupService;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\ApiRoute;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
-use OCP\AppFramework\Http\Attribute\NoTwoFactorRequired;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\OCSController;
 use OCP\IRequest;
@@ -25,6 +24,7 @@ use OCP\IUserSession;
  * @psalm-import-type TwoFactorGatewayState from ResponseDefinitions
  */
 class SettingsController extends OCSController {
+	use TGatewayVerification;
 
 	public function __construct(
 		IRequest $request,
@@ -47,25 +47,9 @@ class SettingsController extends OCSController {
 	 * 503: Gateway wasn't configured yet
 	 */
 	#[NoAdminRequired]
-	#[NoTwoFactorRequired]
 	#[ApiRoute(verb: 'GET', url: '/settings/{gateway}/verification')]
 	public function getVerificationState(string $gateway): JSONResponse {
-		$user = $this->userSession->getUser();
-
-		if (is_null($user)) {
-			return new JSONResponse(['message' => 'User not found'], Http::STATUS_BAD_REQUEST);
-		}
-
-		try {
-			$this->setup->assertGatewayExists($gateway);
-		} catch (VerificationException $e) {
-			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
-		if (!$this->gatewayRuntimeAvailabilityService->isAvailableForUser($user, $gateway)) {
-			return new JSONResponse([], Http::STATUS_SERVICE_UNAVAILABLE);
-		}
-
-		return new JSONResponse($this->setup->getState($user, $gateway)->jsonSerialize());
+		return $this->readVerificationState($gateway);
 	}
 
 	/**
@@ -80,24 +64,9 @@ class SettingsController extends OCSController {
 	 * 400: User not found, invalid gateway or verification failed
 	 */
 	#[NoAdminRequired]
-	#[NoTwoFactorRequired]
 	#[ApiRoute(verb: 'POST', url: '/settings/{gateway}/verification/start')]
 	public function startVerification(string $gateway, string $identifier): JSONResponse {
-		$user = $this->userSession->getUser();
-
-		if (is_null($user)) {
-			return new JSONResponse(['message' => 'User not found'], Http::STATUS_BAD_REQUEST);
-		}
-
-		try {
-			$state = $this->setup->startSetup($user, $gateway, $identifier);
-		} catch (VerificationException $e) {
-			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
-
-		return new JSONResponse([
-			'phoneNumber' => $state->getIdentifier(),
-		]);
+		return $this->sendVerificationCode($gateway, $identifier);
 	}
 
 	/**
@@ -112,22 +81,9 @@ class SettingsController extends OCSController {
 	 * 400: User not found, invalid gateway or verification failed
 	 */
 	#[NoAdminRequired]
-	#[NoTwoFactorRequired]
 	#[ApiRoute(verb: 'POST', url: '/settings/{gateway}/verification/finish')]
 	public function finishVerification(string $gateway, string $verificationCode): JSONResponse {
-		$user = $this->userSession->getUser();
-
-		if (is_null($user)) {
-			return new JSONResponse(['message' => 'User not found'], Http::STATUS_BAD_REQUEST);
-		}
-
-		try {
-			$this->setup->finishSetup($user, $gateway, $verificationCode);
-		} catch (VerificationException $e) {
-			return new JSONResponse(['message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
-		}
-
-		return new JSONResponse([]);
+		return $this->confirmVerificationCode($gateway, $verificationCode);
 	}
 
 	/**
