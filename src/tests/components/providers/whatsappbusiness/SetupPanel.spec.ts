@@ -87,7 +87,11 @@ describe('WhatsApp Business SetupPanel', () => {
 
 	const compatible = { name: 'z_otp', language: 'pt_BR', status: 'APPROVED', category: 'AUTHENTICATION', is_selectable: true }
 	const incompatible = {
-		name: 'a_notification', language: 'pt_BR', status: 'APPROVED', category: 'UTILITY', is_selectable: false,
+		name: 'a_notification',
+		language: 'pt_BR',
+		status: 'APPROVED',
+		category: 'UTILITY',
+		is_selectable: false,
 		rejection_codes: ['not_authentication', 'body_parameters', 'unsupported_otp_button'],
 	}
 
@@ -117,7 +121,10 @@ describe('WhatsApp Business SetupPanel', () => {
 		expect(button.attributes('disabled')).toBeUndefined()
 		await button.trigger('click')
 		expect(interactiveSetupStep).toHaveBeenCalledWith('whatsapp', 'session', 'finalize', {
-			provider: 'whatsappbusiness', templateName: 'z_otp', templateLanguage: 'pt_BR', skipAuthentication: 'false',
+			provider: 'whatsappbusiness',
+			templateName: 'z_otp',
+			templateLanguage: 'pt_BR',
+			skipAuthentication: 'false',
 		})
 	})
 
@@ -138,7 +145,10 @@ describe('WhatsApp Business SetupPanel', () => {
 		const { wrapper, interactiveSetupStep } = await mountSelection([])
 		await wrapper.findAll('button').find(b => b.text() === 'Continue without authentication')!.trigger('click')
 		expect(interactiveSetupStep).toHaveBeenCalledWith('whatsapp', 'session', 'finalize', {
-			provider: 'whatsappbusiness', templateName: '', templateLanguage: '', skipAuthentication: 'true',
+			provider: 'whatsappbusiness',
+			templateName: '',
+			templateLanguage: '',
+			skipAuthentication: 'true',
 		})
 	})
 })

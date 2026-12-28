@@ -698,7 +698,10 @@ describe('GatewaySection', () => {
 		})
 
 		wrapper.getComponent({ name: 'GatewayInstanceModal' }).vm.$emit('saved', {
-			gatewayId: 'signal', instanceId: '', label: 'Second', config: {},
+			gatewayId: 'signal',
+			instanceId: '',
+			label: 'Second',
+			config: {},
 		})
 		await flushPromises()
 		const cards = wrapper.findAllComponents({ name: 'GatewayInstanceCard' })
