@@ -57,21 +57,21 @@ class AProviderTest extends TestCase {
 				SMSProvider::class, 'sms', false, 'Cloud_*[`', 'cloud.example.com:8443', '000007',
 				'000007 is your Nextcloud authentication code for Cloud_*[`', 'cloud.example.com', false,
 			],
-			'signal uses a different instance name and host' => [
+			'signal uses a different instance name without the origin-bound line' => [
 				SignalProvider::class, 'signal', false, 'Nuvem São Paulo', 'other.example.com', '456789',
-				'456789 is your Nextcloud authentication code for Nuvem São Paulo', 'other.example.com', false,
+				'456789 is your Nextcloud authentication code for Nuvem São Paulo', null, false,
 			],
 			'telegram uses markdown for the code and escapes the instance name' => [
 				TelegramProvider::class, 'telegram', true, 'Cloud_*[`', 'cloud.example.com:443', '010203',
-				'`010203` is your Nextcloud authentication code for Cloud\_\*\[\`', 'cloud.example.com', false,
+				'`010203` is your Nextcloud authentication code for Cloud\_\*\[\`', null, false,
 			],
 			'whatsapp preserves the existing session code and extra authentication code' => [
 				WhatsAppProvider::class, 'whatsapp', true, 'Example Cloud', 'cloud.example.com', '654321',
-				'`654321` is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', true,
+				'`654321` is your Nextcloud authentication code for Example Cloud', null, true,
 			],
-			'xmpp receives the origin-bound line too' => [
+			'xmpp does not receive the origin-bound line' => [
 				XMPPProvider::class, 'xmpp', false, 'Example Cloud', 'cloud.example.com', '135790',
-				'135790 is your Nextcloud authentication code for Example Cloud', 'cloud.example.com', false,
+				'135790 is your Nextcloud authentication code for Example Cloud', null, false,
 			],
 			'translation may reorder arguments and the custom name can contain percent signs' => [
 				SMSProvider::class, 'sms', false, 'Equipe 100% – Nuvem', 'empresa.example.org', '864209',
@@ -82,13 +82,13 @@ class AProviderTest extends TestCase {
 	}
 
 	#[DataProvider('challengeMessages')]
-	public function testLoginChallengeContainsInstanceNameAndOriginBoundCode(string $providerClass, string $gatewayName, bool $allowMarkdown, string $name, string $requestHost, string $secret, string $expectedText, string $expectedHost, bool $reuseCode, ?string $translation = null): void {
+	public function testLoginChallengeContainsInstanceNameAndOriginBoundCodeOnlyForSms(string $providerClass, string $gatewayName, bool $allowMarkdown, string $name, string $requestHost, string $secret, string $expectedText, ?string $expectedHost, bool $reuseCode, ?string $translation = null): void {
 		$originalDefaults = Server::get(Defaults::class);
 		$originalRequest = Server::get(IRequest::class);
 		$defaults = $this->createMock(Defaults::class);
 		$defaults->expects($this->once())->method('getName')->willReturn($name);
 		$request = $this->createMock(IRequest::class);
-		$request->expects($this->once())->method('getServerHost')->willReturn($requestHost);
+		$request->expects($expectedHost === null ? $this->never() : $this->once())->method('getServerHost')->willReturn($requestHost);
 		\OC::$server->registerService(Defaults::class, static fn () => $defaults);
 		\OC::$server->registerService(IRequest::class, static fn () => $request);
 
@@ -114,9 +114,10 @@ class AProviderTest extends TestCase {
 			$template = $this->createMock(ITemplate::class);
 			$templateManager = $this->createMock(ITemplateManager::class);
 			$templateManager->expects($this->once())->method('getTemplate')->with('twofactor_gateway', 'challenge')->willReturn($template);
+			$expectedMessage = $expectedHost === null ? $expectedText : $expectedText . "\n\n@" . $expectedHost . ' #' . $secret;
 			$dispatch = $this->createMock(GatewayDispatchService::class);
 			$dispatch->expects($this->once())->method('sendForUser')
-				->with($user, $gatewayName, $identifier, $expectedText . "\n\n@" . $expectedHost . ' #' . $secret, ['code' => $secret])
+				->with($user, $gatewayName, $identifier, $expectedMessage, ['code' => $secret])
 				->willReturn(['providerId' => $gatewayName, 'instanceId' => '', 'publicInstanceId' => '', 'label' => '']);
 
 			$provider = new $providerClass(
