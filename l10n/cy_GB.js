@@ -1,6 +1,7 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
+    "Disabled" : "Disabled",
     "Edit" : "Golygu",
     "Delete" : "Dileu",
     "Groups" : "Grwpiau",
@@ -9,6 +10,7 @@ OC.L10N.register(
     "Close" : "Cau",
     "Phone number" : "Rhif ffôn",
     "Back" : "Nôl",
+    "Continue" : "Continue",
     "Language" : "Iaith",
     "Retry" : "Ceisio eto",
     "Confirm" : "Cadarnhau",

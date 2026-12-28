@@ -1,6 +1,7 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
+    "Disabled" : "Disabled",
     "Edit" : "Editar",
     "Delete" : "Borrar",
     "Save" : "Guardar",
