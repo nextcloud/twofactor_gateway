@@ -612,6 +612,26 @@ Select `textbee` and enter:
 * **Device ID** (optional, leave empty to send from the default device of your account)
 * **API base URL** (optional, default `https://api.textbee.dev/api/v1`; change it only for a self-hosted textbee server)
 
+### Plivo
+URL: https://www.plivo.com
+Stability: Experimental
+
+Use the [Plivo Messages API](https://www.plivo.com/docs/messaging/api/message) for sending SMS. Users enter their
+phone number in international format, for example `+12345678901`.
+
+Interactive admin configuration:
+```bash
+occ twofactorauth:gateway:configure sms
+```
+
+Select `Plivo` and enter:
+* **Auth ID** and **Auth Token** (shown in the [Plivo console](https://cx.plivo.com/home))
+* **Sender**: a Plivo phone number in E.164 format, for example `+12345678901`, or an alphanumeric sender ID. The US
+  and Canada only accept a Plivo phone number, and some countries require the
+  [sender ID](https://www.plivo.com/docs/messaging/concepts/sender-id-usage/) to be registered first.
+
+The app asks Plivo to redact the message text in its logs, so the verification codes are not readable there.
+
 ### SerwerSMS.pl
 URL: https://serwersms.pl
 Stability: Experimental
