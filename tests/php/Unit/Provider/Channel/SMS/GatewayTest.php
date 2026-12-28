@@ -17,6 +17,7 @@ use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\Drivers\Sms77Io;
 use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
 use OCP\IAppConfig;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -87,9 +88,37 @@ final class GatewayTest extends AppTestCase {
 		$gateway->validateConfiguration(['url' => 'x']);
 	}
 
-	private function makeGenericHttpGateway(IAppConfig $appConfig): Gateway {
+	public function testSendUsesTheConfigurationOfTheInstance(): void {
+		$appConfig = $this->makeInMemoryAppConfig();
+		$client = $this->createMock(IClient::class);
+		$gateway = $this->makeGenericHttpGateway($appConfig, $client);
+		$gateway->setProvider('generic_http');
+		$primary = ['url' => 'https://primary.example.com', 'format' => 'json', 'number_parameter' => 'to', 'message_parameter' => 'text', 'headers' => 'X-Api-Key=primary'];
+		foreach ($primary as $field => $value) {
+			$appConfig->setValueString(Application::APP_ID, 'generic_http_' . $field, $value);
+		}
+
+		$response = $this->createMock(IResponse::class);
+		$response->method('getStatusCode')->willReturn(200);
+		$sent = [];
+		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$sent, $response): IResponse {
+			$sent[] = [$url, $options['headers']];
+			return $response;
+		});
+
+		$instance = [...$primary, 'url' => 'https://instance.example.com', 'headers' => ''];
+		$gateway->withRuntimeConfig($instance)->send('+4912345', 'code');
+		$gateway->send('+4912345', 'code');
+
+		$this->assertSame([
+			['https://instance.example.com', []],
+			['https://primary.example.com', ['X-Api-Key' => 'primary']],
+		], $sent);
+	}
+
+	private function makeGenericHttpGateway(IAppConfig $appConfig, ?IClient $client = null): Gateway {
 		$clientService = $this->createMock(IClientService::class);
-		$clientService->method('newClient')->willReturn($this->createMock(IClient::class));
+		$clientService->method('newClient')->willReturn($client ?? $this->createMock(IClient::class));
 		$provider = new GenericHttp($clientService);
 		$provider->setAppConfig($appConfig);
 
