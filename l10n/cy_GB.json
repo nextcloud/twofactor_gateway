@@ -1,4 +1,5 @@
 { "translations": {
+    "Disabled" : "Disabled",
     "Edit" : "Golygu",
     "Delete" : "Dileu",
     "Groups" : "Grwpiau",
@@ -7,6 +8,7 @@
     "Close" : "Cau",
     "Phone number" : "Rhif ffôn",
     "Back" : "Nôl",
+    "Continue" : "Continue",
     "Language" : "Iaith",
     "Retry" : "Ceisio eto",
     "Confirm" : "Cadarnhau",

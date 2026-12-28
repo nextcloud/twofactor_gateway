@@ -13,6 +13,7 @@ OC.L10N.register(
     "Close" : "დახურვა",
     "Device" : "მოწყობილობა",
     "Phone number" : "ტელეფონის ნომერი",
+    "Continue" : "Continue",
     "Header" : "დასათაურება",
     "Language" : "ენა",
     "Retry" : "ვცადოთ ახლიდან",
