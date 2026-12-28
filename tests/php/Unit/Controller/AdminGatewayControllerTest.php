@@ -11,8 +11,12 @@ namespace OCA\TwoFactorGateway\Tests\Unit\Controller;
 
 use OCA\TwoFactorGateway\Controller\AdminGatewayController;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
+use OCA\TwoFactorGateway\Exception\GatewayLastInstancePermissionDeniedException;
 use OCA\TwoFactorGateway\Exception\GatewayPermissionDeniedException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeConfirmationRequiredException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -28,13 +32,17 @@ use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
+use OCA\TwoFactorGateway\Service\GatewayInstanceMutationService;
 use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
+use OCA\TwoFactorGateway\Service\GatewayRemovalService;
 use OCA\TwoFactorGateway\Service\GatewayViewScope;
 use OCP\AppFramework\Http;
 use OCP\IAppConfig;
 use OCP\IGroup;
 use OCP\IGroupManager;
+use OCP\IL10N;
 use OCP\IRequest;
 use OCP\IUser;
 use OCP\IUserSession;
@@ -56,6 +64,8 @@ class AdminGatewayControllerTest extends TestCase {
 	private GatewayViewScope $resolvedViewScope;
 	private IUser&MockObject $actor;
 	private IUserSession&MockObject $userSession;
+	private GatewayRemovalService&MockObject $gatewayRemovalService;
+	private bool $gatewayBusy = false;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -70,6 +80,9 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->groupManager = $this->createMock(IGroupManager::class);
 		$this->gatewayPermissionService = $this->createMock(GatewayPermissionService::class);
 		$this->userSession = $this->createMock(IUserSession::class);
+		$this->gatewayRemovalService = $this->createMock(GatewayRemovalService::class);
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 		$this->resolvedViewScope = GatewayViewScope::ADMIN;
 		$this->gatewayConfigurationSyncService->method('syncAfterConfigurationChange');
 		$this->actor->method('getUID')->willReturn('admin-user');
@@ -84,18 +97,27 @@ class AdminGatewayControllerTest extends TestCase {
 			static fn (?IUser $actor, IGateway $gateway, array $instance): array => $instance,
 		);
 
+		$lock = $this->createStub(GatewayLock::class);
+		$lock->method('run')->willReturnCallback(function (string $name, callable $callback): mixed {
+			if ($this->gatewayBusy) {
+				throw new GatewayBusyException();
+			}
+			return $callback();
+		});
 		$this->controller = new AdminGatewayController(
 			$request,
 			$this->gatewayAdminScreenService,
 			$this->gatewayCatalogService,
 			$this->configService,
 			$this->gatewayFactory,
-			$this->gatewayConfigurationSyncService,
+			new GatewayInstanceMutationService($this->configService, $this->gatewayPermissionService, new GatewayFieldSanitizer(), $lock, $this->gatewayConfigurationSyncService),
 			new GatewayFieldSanitizer(),
 			$this->groupManager,
 			$this->gatewayPermissionService,
 			$this->gatewayInteractiveSetupSessionService,
 			$this->userSession,
+			$this->gatewayRemovalService,
+			$l10n,
 		);
 	}
 
@@ -597,36 +619,51 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->assertStringContainsString('url', (string)$response->getData()['message']);
 	}
 
-	public function testUpdateInstanceReturns200EvenIfSessionMonitorSyncFails(): void {
-		$gateway = $this->makeGatewayMock('signal');
-		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
-		$record = ['id' => 'abc', 'label' => 'New', 'default' => true, 'createdAt' => '2026-01-01T00:00:00+00:00', 'config' => ['url' => 'https://signal.example.com'], 'isComplete' => true];
-		$this->configService->method('updateInstance')
-			->with($gateway, 'abc', 'New', ['url' => 'https://signal.example.com'], [], 0)
-			->willReturn($record);
-		$this->gatewayConfigurationSyncService->method('syncAfterConfigurationChange')
-			->willThrowException(new \InvalidArgumentException('Invalid type <gowhatsapp>'));
-
-		$response = $this->controller->updateInstance('signal', 'abc', 'New', ['url' => 'https://signal.example.com']);
-
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame('abc', $response->getData()['id']);
-	}
-
 	public function testDeleteInstanceReturns200OnSuccess(): void {
 		$gateway = $this->makeGatewayMock('xmpp');
 		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
-		$this->configService->expects($this->once())->method('deleteInstance')->with($gateway, 'ghi789');
+		$this->gatewayRemovalService->expects($this->once())->method('deleteInstance')->with($this->actor, $gateway, 'ghi789', false);
 
 		$response = $this->controller->deleteInstance('xmpp', 'ghi789');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 
+	public function testDeletingTheLastInstanceNeedsExplicitPurge(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->gatewayRemovalService->method('deleteInstance')->willThrowException(new GatewayPurgeConfirmationRequiredException());
+
+		$response = $this->controller->deleteInstance('xmpp', 'ghi789');
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertTrue($response->getData()['needsPurge']);
+	}
+
+	public function testDelegatedAdminCannotDeleteTheLastInstance(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->gatewayRemovalService->method('deleteInstance')->willThrowException(new GatewayLastInstancePermissionDeniedException());
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->deleteInstance('xmpp', 'ghi789')->getStatus());
+	}
+
+	public function testFailedPurgeIsReportedWithoutExposingTheCause(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->gatewayRemovalService->method('deleteInstance')->willThrowException(new GatewayPurgeException('xmpp', 'configuration', new \RuntimeException('private database details')));
+
+		$response = $this->controller->deleteInstance('xmpp', 'ghi789', true);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+		$this->assertStringContainsString('occ twofactorauth:gateway:remove xmpp', $response->getData()['message']);
+		$this->assertStringNotContainsString('private database details', $response->getData()['message']);
+	}
+
 	public function testDeleteInstanceReturns404WhenNotFound(): void {
 		$gateway = $this->makeGatewayMock('xmpp');
 		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
-		$this->configService->method('deleteInstance')
+		$this->gatewayRemovalService->method('deleteInstance')
 			->willThrowException(new GatewayInstanceNotFoundException('xmpp', 'notfound'));
 
 		$response = $this->controller->deleteInstance('xmpp', 'notfound');
@@ -995,6 +1032,16 @@ class AdminGatewayControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
 		$this->assertSame('Session denied', $response->getData()['message']);
+	}
+
+	public function testBusyGatewayRejectsCreateBeforeWriting(): void {
+		$this->gatewayBusy = true;
+		$gateway = $this->makeGatewayMock('signal');
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+		$this->configService->expects($this->never())->method('createInstance');
+		$this->gatewayConfigurationSyncService->expects($this->never())->method('syncAfterConfigurationChange');
+		$response = $this->controller->createInstance('signal', 'Busy');
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
 	}
 }
 

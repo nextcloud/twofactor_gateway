@@ -76,7 +76,7 @@ export type LocalGatewayAdminApi = {
 		groupIds?: string[],
 		priority?: number,
 	): Promise<GatewayInstance>
-	deleteInstance(gatewayId: string, instanceId: string): Promise<void>
+	deleteInstance(gatewayId: string, instanceId: string, purge?: boolean): Promise<void>
 	setDefaultInstance(gatewayId: string, instanceId: string): Promise<void>
 	testInstance(gatewayId: string, instanceId: string, identifier: string): Promise<TestResult>
 	startInteractiveSetup(gatewayId: string, input: Record<string, string>): Promise<InteractiveSetupResponse>
@@ -99,6 +99,17 @@ export type LocalGatewayAdminApiOptions = {
 	startInteractiveSetup?: (context: StartInteractiveSetupContext) => InteractiveSetupResponse | Promise<InteractiveSetupResponse>
 	interactiveSetupStep?: (context: InteractiveSetupStepContext) => InteractiveSetupResponse | Promise<InteractiveSetupResponse>
 	cancelInteractiveSetup?: (context: CancelInteractiveSetupContext) => InteractiveSetupResponse | Promise<InteractiveSetupResponse>
+}
+
+/**
+ * Mirrors the server: full admins see which instance is the last one.
+ * @param gateways The gateways to flag
+ */
+function withLastInstanceFlags(gateways: GatewayInfo[]): GatewayInfo[] {
+	return gateways.map((gateway) => ({
+		...gateway,
+		instances: gateway.instances.map((instance) => ({ ...instance, isLastInstance: gateway.instances.length === 1 })),
+	}))
 }
 
 function clone<T>(value: T): T {
@@ -236,7 +247,7 @@ export function createLocalGatewayAdminApi(options: LocalGatewayAdminApiOptions)
 	const api: LocalGatewayAdminApi = {
 		async listAdminScreen(groupLimit = 200): Promise<GatewayAdminInitialData> {
 			const normalized = normalizeGatewayAdminSnapshot({
-				gateways: clone(state.gateways),
+				gateways: withLastInstanceFlags(clone(state.gateways)),
 				groups: clone(state.groups).slice(0, groupLimit),
 			})
 
@@ -248,7 +259,7 @@ export function createLocalGatewayAdminApi(options: LocalGatewayAdminApiOptions)
 		},
 
 		async listGateways(): Promise<GatewayInfo[]> {
-			return clone(state.gateways)
+			return withLastInstanceFlags(clone(state.gateways))
 		},
 
 		async listGroups(query = '', limit = 200): Promise<GatewayGroup[]> {
@@ -318,11 +329,17 @@ export function createLocalGatewayAdminApi(options: LocalGatewayAdminApiOptions)
 			return clone(instance)
 		},
 
-		async deleteInstance(gatewayId: string, instanceId: string): Promise<void> {
+		async deleteInstance(gatewayId: string, instanceId: string, purge = false): Promise<void> {
 			const gateway = findGateway(gatewayId)
 			const index = gateway.instances.findIndex((entry) => entry.id === instanceId)
 			if (index === -1) {
 				return
+			}
+			if (gateway.instances.length === 1 && !purge) {
+				// Same answer as the server: deleting the last instance needs purge=true.
+				throw Object.assign(new Error('needsPurge'), {
+					response: { status: 409, data: { ocs: { data: { message: 'This is the last instance of the gateway.', needsPurge: true } } } },
+				})
 			}
 
 			const [removed] = gateway.instances.splice(index, 1)

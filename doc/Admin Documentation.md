@@ -114,13 +114,15 @@ After selecting a phone number, the wizard displays available templates in the l
 - **Template language** (e.g., `pt_BR`)
 - **Approval status** (e.g., `APPROVED`, `PENDING`, `REJECTED`)
 
-**Only approved templates are selectable.** The wizard automatically filters and disables templates that:
+**Only compatible authentication templates are selectable.** Compatible templates appear first; incompatible templates remain visible with an explanation of every failed requirement. A compatible template must have:
 
-- Have status `REJECTED` (template did not pass Meta review; contact Meta Support)
-- Have status `PENDING` (template is awaiting review; templates usually approve within 24 hours)
-- Have status `DRAFT` (template not submitted; submit for review in WhatsApp Manager)
+- Meta approval status `APPROVED` and category `AUTHENTICATION`.
+- Exactly one positional body placeholder `{{1}}`, for the verification code.
+- A single supported Copy Code OTP button at index zero, without other required parameters.
 
-Templates must have exactly one body variable placeholder `{{1}}`. For Two Factor Gateway, this variable receives the verification code at send time.
+The server verifies the template against the Meta catalog when saving changed authentication settings. If the gateway is used exclusively by another application, choose **Continue without authentication**. The transport remains available for application messages using their own template, language, category and parameters; OTP tests and new authentication routing are unavailable for that instance.
+
+Existing configurations are not silently rewritten on upgrade. If an old default template is not classified as authentication, configure an approved authentication template before using the administrative OTP test. Existing application-specific template overrides remain independent.
 
 ##### Finalizing the setup
 
@@ -142,8 +144,8 @@ You will be prompted for:
 * **WhatsApp Business access token**: a System User token with Cloud API permissions
 * **WhatsApp Business account ID (WABA ID)** *(optional)*: obtained via auto-discovery or from Business Manager. If skipped, the wizard will attempt auto-discovery. If auto-discovery fails (permission denied), you must provide this ID.
 * **Phone number ID**: the phone number ID from the discovered list (or manually obtained from WhatsApp Manager)
-* **Template name**: the exact name of an approved template (e.g., `verification_code_v1`)
-* **Template language code**: the exact locale matching the template configuration (e.g., `pt_BR`, `en_US`, `es_ES`)
+* **Template name** *(optional for application-only messaging)*: the exact name of an approved AUTHENTICATION template (e.g., `verification_code_v1`)
+* **Template language code** *(required when a template name is provided)*: the exact locale matching the template configuration (e.g., `pt_BR`, `en_US`, `es_ES`)
 
 #### Obtaining the WABA ID manually (if auto-discovery fails)
 
@@ -593,6 +595,23 @@ Interactive admin configuration:
 occ twofactorauth:gateway:configure sms
 ```
 
+### textbee
+URL: https://textbee.dev
+Stability: Experimental
+
+Use textbee to send SMS from an Android phone with the textbee app installed. Messages go out through the SIM of
+that phone. See the [textbee documentation](https://textbee.dev/docs/sending-sms/sending-sms).
+
+Interactive admin configuration:
+```bash
+occ twofactorauth:gateway:configure sms
+```
+
+Select `textbee` and enter:
+* **API key** (create one in the [textbee dashboard](https://textbee.dev/dashboard))
+* **Device ID** (optional, leave empty to send from the default device of your account)
+* **API base URL** (optional, default `https://api.textbee.dev/api/v1`; change it only for a self-hosted textbee server)
+
 ### SerwerSMS.pl
 URL: https://serwersms.pl
 Stability: Experimental
@@ -656,6 +675,35 @@ Select `sipgate` and enter:
 * **Token ID** (`token-id` from your SipGate personal access token)
 * **Access token** (the token secret)
 * **Web SMS extension** (the `sXXX` extension configured for web SMS in your SipGate account)
+
+## Which gateways users are offered
+
+Users are offered a gateway in the two-factor setup and in their security settings only if it has at least one complete instance: every required field of the gateway or its selected driver has a value. Saving the only instance of a gateway incomplete hides the gateway at once, also for users who already use it; they cannot log in with it until the instance is complete again.
+
+Every app upgrade checks this again, since a new version can add required fields. A gateway without any instance that is configured the old way gets an instance from that configuration. If a gateway users have set up is not configured, the upgrade output names it with the number of users; configure it again, or remove it with `occ twofactorauth:gateway:remove`. If the gateway lock or registry freshness check fails during an upgrade, preparation is deferred without changing the instance registry or user data. The gateway stays registered to preserve existing factors. Resolve the reported error, enable file locking if necessary, and run `occ maintenance:repair` to complete preparation.
+
+## Removing a gateway
+
+Removing a gateway deletes everything that belongs to it: its instances, its configuration, and the two-factor data of every user who set it up. Users who use it as their second factor lose it; with enforced two-factor authentication they have to set up another factor at their next login.
+
+```bash
+occ twofactorauth:gateway:remove signal
+```
+
+The command shows how many instances and users are affected and asks before it removes anything. Without a terminal, for example in a script, it refuses unless you add `--force`.
+
+Settings you tuned outside the gateway's fields, such as the GoWhatsApp health thresholds, are kept.
+
+Deleting the last instance of a gateway in **Administration settings -> Security** removes the gateway the same way. The settings warn before you delete it. Only full administrators can delete the last instance, because it affects all users; delegated administrators can create, edit and delete the other instances.
+
+If you removed a gateway with an older version of the app, its users still have it enabled. Run the command above again to clean this up.
+
+
+## Concurrent administrative changes
+
+Creating, editing, changing the default, routing and removing gateway instances through the administration API and gateway OCC commands use the same exclusive lock per gateway (including its catalog drivers). Nextcloud file locking must be enabled. If the lock is busy, or if the instance registry read from the cache does not match the database, retry the operation; the API returns HTTP 409. Interactive OCC configuration holds the lock while the driver is being configured. Session synchronization runs after the lock is released. Confirming a user's second-factor setup also uses this lock and rechecks the gateway's availability for that user. If configuration is temporarily unavailable, the user can retry confirmation.
+
+Use the gateway administration API or gateway OCC commands rather than editing AppConfig keys directly. Direct configuration writes bypass this coordination. The lock protects administrative changes, not a user's simultaneous two-factor setup. It checks the freshness of instance registries, not all individual field values held in Nextcloud's configuration cache.
 
 [User Documentation]: https://nextcloud-twofactor-gateway.readthedocs.io/en/latest/User%20Documentation/
 [mod_rest]: https://modules.prosody.im/mod_rest.html

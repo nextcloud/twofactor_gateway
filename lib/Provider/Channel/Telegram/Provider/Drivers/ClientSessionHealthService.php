@@ -11,6 +11,7 @@ namespace OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider\Drivers;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Provider\Channel\Telegram\Events\TelegramAuthenticationErrorEvent;
+use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCP\EventDispatcher\IEventDispatcher;
 use OCP\Files\IAppData;
 use OCP\IAppConfig;
@@ -106,23 +107,9 @@ class ClientSessionHealthService {
 			];
 		}
 
-		$registryRaw = $this->appConfig->getValueString(Application::APP_ID, 'instances:telegram', '[]');
-		$registry = json_decode($registryRaw, true);
-		if (!is_array($registry)) {
-			return null;
-		}
-
-		$defaultInstanceId = '';
-		foreach ($registry as $instanceMeta) {
-			if (!is_array($instanceMeta) || !($instanceMeta['default'] ?? false)) {
-				continue;
-			}
-
-			$defaultInstanceId = trim((string)($instanceMeta['id'] ?? ''));
-			if ($defaultInstanceId !== '') {
-				break;
-			}
-		}
+		$defaultInstanceId = GatewayConfigService::defaultInstanceId(
+			$this->appConfig->getValueString(Application::APP_ID, GatewayConfigService::registryKey('telegram'), '[]'),
+		);
 
 		if ($defaultInstanceId === '') {
 			return null;

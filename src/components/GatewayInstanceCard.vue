@@ -18,6 +18,10 @@
 					noClose>
 					{{ instance.isComplete ? t('twofactor_gateway', 'Configured') : t('twofactor_gateway', 'Incomplete') }}
 				</NcChip>
+				<NcChip v-if="requiresAuthenticationTemplate" variant="warning" noClose>
+					<!-- TRANSLATORS Warning badge on a WhatsApp Business instance that cannot send an administrative one-time password test. -->
+					{{ t('twofactor_gateway', 'Authentication template required for OTP tests') }}
+				</NcChip>
 			</div>
 
 			<div class="card-actions">
@@ -61,7 +65,7 @@
 					variant="tertiary"
 					:title="t('twofactor_gateway', 'Test this instance')"
 					:aria-label="t('twofactor_gateway', 'Test this instance')"
-					:disabled="!instance.isComplete"
+					:disabled="!instance.isComplete || requiresAuthenticationTemplate"
 					@click="$emit('test', instance.id)">
 					<template #icon>
 						<TestTubeIcon :size="20" />
@@ -308,6 +312,13 @@ export default defineComponent({
 	},
 
 	computed: {
+		requiresAuthenticationTemplate(): boolean {
+			const config = this.instance.config ?? {}
+			const isWhatsAppBusiness = this.instance.providerId === 'whatsappbusiness' || config.provider === 'whatsappbusiness'
+			return isWhatsAppBusiness && (config.template_category?.trim().toUpperCase() !== 'AUTHENTICATION'
+				|| !config.template_name?.trim() || !config.template_language?.trim())
+		},
+
 		maskedConfig(): Record<string, string> {
 			const result: Record<string, string> = {}
 			const config = this.instance.config && typeof this.instance.config === 'object'
@@ -378,7 +389,9 @@ export default defineComponent({
 		formatDate(iso: string): string {
 			try {
 				return new Date(iso).toLocaleDateString(undefined, {
-					year: 'numeric', month: 'short', day: 'numeric',
+					year: 'numeric',
+					month: 'short',
+					day: 'numeric',
 				})
 			} catch {
 				return iso

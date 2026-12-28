@@ -43,6 +43,7 @@ namespace OCA\TwoFactorGateway;
  *     isComplete: bool,
  *     groupIds: list<string>,
  *     priority: int,
+ *     isLastInstance?: bool,
  * }
  * @psalm-type TwoFactorGatewayGatewayInfo = array{
  *     id: string,

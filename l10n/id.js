@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Gateway Autentikasi Dua Faktor",
-    "`%s` is your Nextcloud authentication code" : "`%s` adalah kode autentikasi Nextcloud Anda",
-    "%s is your Nextcloud authentication code" : "%s adalah kode autentikasi Nextcloud Anda",
     "Message gateway verification" : "Verifikasi gateway pesan",
     "Authenticate via SMS" : "Autentikasi melalui SMS",
     "Signal verification" : "Verifikasi Signal",

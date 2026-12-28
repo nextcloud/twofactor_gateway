@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Мрежни пролаз за двофакторску проверу идентитета",
-    "`%s` is your Nextcloud authentication code" : "`%s` је ваш Nextcloud кôд за проверу идентитета",
-    "%s is your Nextcloud authentication code" : "%s je kod za proveru identiteta",
     "Message gateway verification" : "Мрежни пролаз порука за верификацију",
     "Authenticate via SMS" : "Провери идентитет преко SMS-а",
     "Signal verification" : "Сигнал верификација",

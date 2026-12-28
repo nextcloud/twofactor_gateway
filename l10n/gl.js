@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Pasarela para a autenticación de dous factores",
-    "`%s` is your Nextcloud authentication code" : "«%s» é o seu código de autenticación de Nextcloud",
-    "%s is your Nextcloud authentication code" : "%s é o seu código de autenticación de Nextcloud",
     "Message gateway verification" : "Pasarela para a verificación por mensaxe ",
     "Authenticate via SMS" : "Autenticar a través de SMS",
     "Signal verification" : "Verificación de Signal",

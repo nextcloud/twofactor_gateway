@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s таны Nextcloud баталгаажуулалтын код юм",
     "Enabled" : "–ò–¥—ç–≤—Ö–∏–∂“Ø“Ø–ª—ç—Ö",
     "Disabled" : "–∏–¥—ç–≤—Ö–∏–≥“Ø–π",
     "Configured" : "Тохируулагдсан",

@@ -2,8 +2,6 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Two-Factor Gateway" : "Two-Factor Gateway",
-    "`%s` is your Nextcloud authentication code" : "`%s` este codul tău de autentificare Nextcloud",
-    "%s is your Nextcloud authentication code" : "%s este codul tău de autentificare Nextcloud",
     "Message gateway verification" : "Verificare prin gateway de mesaje",
     "Authenticate via SMS" : "Autentifică-te prin SMS",
     "Signal verification" : "Verificare prin Signal",

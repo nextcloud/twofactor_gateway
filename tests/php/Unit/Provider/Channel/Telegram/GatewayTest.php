@@ -16,10 +16,13 @@ use OCA\TwoFactorGateway\Provider\Channel\Telegram\InteractiveSetupStateStore;
 use OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider\AProvider;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\Settings;
+use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\IAppConfig;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
 class GatewayTest extends TestCase {
@@ -67,6 +70,63 @@ class GatewayTest extends TestCase {
 		$this->assertSame('Telegram Bot', $catalog[0]['name']);
 		$this->assertSame('telegram_client', $catalog[1]['id']);
 		$this->assertSame('Telegram Client API', $catalog[1]['name']);
+	}
+
+	public function testConfigurationAfterCliChoiceUsesTheEnteredValuesNotTheDefaultInstance(): void {
+		$bot = new TelegramGatewayProviderTestDouble(new Settings(
+			id: 'telegram_bot',
+			name: 'Telegram Bot',
+			fields: [new FieldDefinition(field: 'token', prompt: 'Token')],
+		));
+		$client = new TelegramGatewayProviderTestDouble(new Settings(
+			id: 'telegram_client',
+			name: 'Telegram Client API',
+			fields: [new FieldDefinition(field: 'api_id', prompt: 'API ID')],
+		));
+		$this->telegramProviderFactory->method('getFqcnList')->willReturn(['Bot', 'Client']);
+		$this->telegramProviderFactory->method('get')->willReturnMap([
+			['Bot', $bot],
+			['telegram_bot', $bot],
+			['Client', $client],
+			['telegram_client', $client],
+		]);
+		$this->appConfig->method('getValueString')->willReturnCallback(static fn (string $app, string $key, string $default = ''): string => match ($key) {
+			'instances:telegram' => json_encode([['id' => 'a', 'default' => true]]),
+			'telegram:a:provider' => 'telegram_bot',
+			'telegram:a:token' => 'existing-token',
+			'telegram_client_api_id' => '4711',
+			default => $default,
+		});
+		$gateway = new Gateway($this->appConfig, $this->telegramProviderFactory);
+		$input = new ArrayInput([]);
+		$stream = AppTestCase::createStream(['1']);
+		$input->setStream($stream);
+		try {
+			$this->assertSame(0, $gateway->cliConfigure($input, new BufferedOutput()));
+		} finally {
+			fclose($stream);
+		}
+
+		$this->assertSame(['api_id' => '4711', 'provider' => 'telegram_client'], $gateway->getCliConfiguration());
+		$this->assertSame(['token' => 'existing-token', 'provider' => 'telegram_bot'], $gateway->getConfiguration());
+		$this->assertSame(['token' => 'runtime-token', 'provider' => 'telegram_bot'], $gateway->withRuntimeConfig(['provider' => 'telegram_bot', 'token' => 'runtime-token'])->getConfiguration());
+	}
+
+	public function testConfigurationNamesTheDriverById(): void {
+		$botProvider = new TelegramGatewayProviderTestDouble(new Settings(
+			id: 'telegram_bot',
+			name: 'Telegram Bot',
+			fields: [new FieldDefinition(field: 'token', prompt: 'Token')],
+		));
+		$this->telegramProviderFactory->method('getFqcnList')->willReturn(['Bot']);
+		$this->telegramProviderFactory->method('get')->willReturn($botProvider);
+		$this->appConfig->method('getValueString')->willReturnCallback(
+			static fn (string $app, string $key, string $default = ''): string => $key === 'telegram_provider_name' ? 'telegram_bot' : $default,
+		);
+
+		$config = (new Gateway($this->appConfig, $this->telegramProviderFactory))->getConfiguration();
+
+		$this->assertSame('telegram_bot', $config['provider']);
 	}
 
 	public function testSendUsesRuntimeConfiguredProviderWithoutPersistingGlobalSelection(): void {

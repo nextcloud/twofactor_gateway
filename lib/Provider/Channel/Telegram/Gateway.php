@@ -22,6 +22,7 @@ use OCA\TwoFactorGateway\Provider\Gateway\IProviderCatalogGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestIdentifierNormalizer;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestResultEnricher;
 use OCA\TwoFactorGateway\Provider\Settings;
+use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCP\IAppConfig;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
@@ -96,8 +97,12 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 		return $catalog;
 	}
 
+	/** Driver chosen in cliConfigure() during this request. */
+	private ?string $cliSelectedDriver = null;
+
 	#[\Override]
 	final public function cliConfigure(InputInterface $input, OutputInterface $output): int {
+		$this->cliSelectedDriver = null;
 		$namespaces = $this->telegramProviderFactory->getFqcnList();
 		$names = [];
 		$providers = [];
@@ -112,8 +117,17 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 		$name = $helper->ask($input, $output, $choiceQuestion);
 		$selectedIndex = array_search($name, $names);
 
-		$providers[$selectedIndex]->cliConfigure($input, $output);
-		return 0;
+		$selected = $providers[$selectedIndex];
+		$result = $selected->cliConfigure($input, $output);
+		if ($result === 0) {
+			// For this run: occ configure stores the instance from getCliConfiguration() next.
+			$this->cliSelectedDriver = $selected->getProviderId();
+			// A set legacy selection still decides elsewhere, so it must name the same driver.
+			if ($this->appConfig->getValueString(Application::APP_ID, 'telegram_provider_name') !== '') {
+				$this->setProvider($this->cliSelectedDriver);
+			}
+		}
+		return $result;
 	}
 
 	#[\Override]
@@ -172,6 +186,15 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 	}
 
 	#[\Override]
+	public function getCliConfiguration(): array {
+		if ($this->cliSelectedDriver === null) {
+			throw new ConfigurationException('No Telegram driver configured by the CLI');
+		}
+		$driverSettings = $this->telegramProviderFactory->get($this->cliSelectedDriver)->getSettings();
+		return [...parent::getConfiguration($driverSettings), 'provider' => $this->cliSelectedDriver];
+	}
+
+	#[\Override]
 	public function getConfiguration(?Settings $settings = null): array {
 		try {
 			$provider = $this->getProvider();
@@ -187,7 +210,8 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 				$config = parent::getConfiguration($settings);
 			}
 
-			$config['provider'] = $settings->name;
+			// Store the canonical id, as the admin settings do.
+			$config['provider'] = $provider->getProviderId();
 			return $config;
 		} catch (ConfigurationException|\Throwable $e) {
 			$providers = [];
@@ -356,23 +380,9 @@ class Gateway extends AGateway implements IProviderCatalogGateway, IInteractiveS
 
 	/** @return array<string, string>|null */
 	private function resolveDefaultInstanceConfig(): ?array {
-		$registryRaw = $this->appConfig->getValueString(Application::APP_ID, 'instances:telegram', '[]');
-		$registry = json_decode($registryRaw, true);
-		if (!is_array($registry)) {
-			return null;
-		}
-
-		$defaultInstanceId = '';
-		foreach ($registry as $instanceMeta) {
-			if (!is_array($instanceMeta) || !($instanceMeta['default'] ?? false)) {
-				continue;
-			}
-
-			$defaultInstanceId = trim((string)($instanceMeta['id'] ?? ''));
-			if ($defaultInstanceId !== '') {
-				break;
-			}
-		}
+		$defaultInstanceId = GatewayConfigService::defaultInstanceId(
+			$this->appConfig->getValueString(Application::APP_ID, GatewayConfigService::registryKey('telegram'), '[]'),
+		);
 
 		if ($defaultInstanceId === '') {
 			return null;

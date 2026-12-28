@@ -18,6 +18,7 @@ use OCA\TwoFactorGateway\Provider\Settings;
 use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
+use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
 use OCA\TwoFactorGateway\Service\GatewayInstanceViewFactory;
 use OCA\TwoFactorGateway\Service\GatewayPermissionService;
 use OCP\Group\ISubAdmin;
@@ -45,6 +46,7 @@ class GatewayCatalogServiceTest extends TestCase {
 			$this->configService,
 			new GatewayInstanceViewFactory(new GatewayFieldSanitizer()),
 			new GatewayPermissionService($this->groupManager, $this->subAdmin),
+			$this->createMock(GatewayInstanceRegistry::class),
 		);
 	}
 
@@ -78,6 +80,31 @@ class GatewayCatalogServiceTest extends TestCase {
 			'display_name' => 'Primary',
 			'api_token' => 'secret',
 		], $list[0]['instances'][0]['config']);
+	}
+
+	public function testInstancesTellWhetherTheyAreTheLastOfTheGateway(): void {
+		$this->groupManager->method('isAdmin')->willReturn(true);
+		$this->groupManager->method('isDelegatedAdmin')->willReturn(false);
+		$gateway = $this->makeGatewayMock('sms', [new FieldDefinition(field: 'url', prompt: 'URL')]);
+		$this->configService->method('listInstances')->willReturn([[
+			'id' => 'inst-a', 'label' => 'A', 'default' => true, 'createdAt' => '2026-01-01T00:00:00+00:00',
+			'config' => [], 'isComplete' => true, 'groupIds' => [], 'priority' => 0,
+		]]);
+		$registry = $this->createMock(GatewayInstanceRegistry::class);
+		$counts = [1, 2];
+		$registry->method('countInstances')->with('sms')->willReturnCallback(static function () use (&$counts): int {
+			return array_shift($counts);
+		});
+		$service = new GatewayCatalogService(
+			$this->gatewayFactory,
+			$this->configService,
+			new GatewayInstanceViewFactory(new GatewayFieldSanitizer()),
+			new GatewayPermissionService($this->groupManager, $this->subAdmin),
+			$registry,
+		);
+
+		$this->assertTrue($service->createGatewayEntry($this->makeUser('admin'), $gateway)['instances'][0]['isLastInstance']);
+		$this->assertFalse($service->createGatewayEntry($this->makeUser('admin'), $gateway)['instances'][0]['isLastInstance']);
 	}
 
 	public function testListGatewaysFiltersInstancesAndSecretsForDelegatedActors(): void {

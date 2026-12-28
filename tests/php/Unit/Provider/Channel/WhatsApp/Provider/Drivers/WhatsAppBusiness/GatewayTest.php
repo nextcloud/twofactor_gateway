@@ -450,6 +450,9 @@ class GatewayTest extends AppTestCase {
 	}
 
 	public function testAdministrativeTestMessageGeneratesSixDigitCode(): void {
+		$this->gateway->setTemplateName('auth');
+		$this->gateway->setTemplateLanguage('pt_BR');
+		$this->gateway->setTemplateCategory('AUTHENTICATION');
 		$payload = $this->gateway->createTestMessage();
 		$this->assertMatchesRegularExpression('/^[0-9]{6}$/', $payload['message']);
 		$this->assertSame(['code' => $payload['message']], $payload['extra']);
@@ -483,7 +486,7 @@ class GatewayTest extends AppTestCase {
 						'platform_type' => 'CLOUD_API',
 					]]]);
 				}
-				if (str_contains($url, '/message_templates?fields=')) {
+				if (str_ends_with($url, '/message_templates')) {
 					return $this->createJsonResponse(['data' => [
 						[
 							'name' => 'configured_auth_code', 'language' => 'pt_BR',
@@ -534,6 +537,202 @@ class GatewayTest extends AppTestCase {
 			'missing',
 			$this->gateway->appConfig->getValueString('twofactor_gateway', 'whatsappbusiness_setup_' . $sessionId, 'missing'),
 		);
+	}
+
+	#[DataProvider('incompatibleDefaultTemplates')]
+	public function testAdministrativeOtpTestRejectsIncompatibleTemplateWithoutBreakingApplicationDelivery(string $name, string $language, string $category): void {
+		$gateway = $this->gateway->withRuntimeConfig([
+			'phone_number_id' => '12345',
+			'access_token' => 'synthetic-token',
+			'template_name' => $name,
+			'template_language' => $language,
+			'template_category' => $category,
+		]);
+		$this->client->expects($this->once())->method('post')
+			->with($this->anything(), $this->callback(static fn (array $options): bool => $options['json']['template'] === [
+				'name' => 'synthetic_signature_invite',
+				'language' => ['code' => 'pt_BR'],
+				'components' => [['type' => 'body', 'parameters' => [
+					['type' => 'text', 'text' => 'Please sign this document'],
+					['type' => 'text', 'text' => 'https://example.invalid/sign'],
+				]]],
+			]))->willReturn($this->createJsonResponse(['messages' => [['id' => 'synthetic-id']]]));
+
+		try {
+			$gateway->createTestMessage();
+			$this->fail('An unverified or absent authentication template must not generate a test OTP.');
+		} catch (MessageTransmissionException $e) {
+			$this->assertStringContainsString('Select an approved WhatsApp authentication template', $e->getMessage());
+		}
+
+		$gateway->send('5511999990000', 'Synthetic notification', [
+			'template_name' => 'synthetic_signature_invite',
+			'template_language' => 'pt_BR',
+			'template_category' => 'UTILITY',
+			'body_parameters' => ['Please sign this document', 'https://example.invalid/sign'],
+			'expected_body_parameter_count' => 2,
+		]);
+	}
+
+	public static function incompatibleDefaultTemplates(): array {
+		return [
+			'legacy unknown category' => ['legacy', 'pt_BR', ''],
+			'utility' => ['notification', 'pt_BR', 'UTILITY'],
+			'marketing' => ['marketing', 'pt_BR', 'MARKETING'],
+			'application only' => ['', '', ''],
+			'missing language' => ['auth', '', 'AUTHENTICATION'],
+		];
+	}
+
+	#[DataProvider('catalogValidationCases')]
+	public function testConfigurationValidatesActualMetaTemplate(array $templates, string $language, bool $accepted): void {
+		$this->client->expects($this->exactly(2))->method('get')->willReturnCallback(function (string $url, array $options) use ($templates): IResponse {
+			if (str_ends_with($url, '/12345/phone_numbers')) {
+				return $this->createJsonResponse(['data' => [['id' => '67890', 'platform_type' => 'CLOUD_API']]]);
+			}
+			$this->assertSame('https://graph.facebook.com/v22.0/12345/message_templates', $url);
+			$this->assertSame('candidate', $options['query']['name']);
+			return $this->createJsonResponse(['data' => $templates]);
+		});
+		$config = [
+			'access_token' => 'synthetic-token',
+			'phone_number_id' => '67890',
+			'whatsapp_business_account_id' => '12345',
+			'template_name' => 'candidate',
+			'template_language' => $language,
+			'template_category' => 'AUTHENTICATION',
+		];
+		if (!$accepted) {
+			$this->expectException(\InvalidArgumentException::class);
+		}
+		$validated = $this->gateway->validateConfiguration($config);
+		$this->assertSame('AUTHENTICATION', $validated['template_category']);
+		$this->assertSame('12345', $validated['whatsapp_business_account_id']);
+	}
+
+	public static function catalogValidationCases(): array {
+		$auth = [
+			'name' => 'candidate', 'language' => 'pt_BR', 'status' => 'APPROVED', 'category' => 'AUTHENTICATION',
+			'components' => [
+				['type' => 'BODY', 'text' => 'Code {{1}}'],
+				['type' => 'BUTTONS', 'buttons' => [['type' => 'OTP', 'otp_type' => 'COPY_CODE']]],
+			],
+		];
+		$utility = array_replace($auth, ['category' => 'UTILITY']);
+		$multiple = $auth;
+		$multiple['components'][0]['text'] = '{{1}} {{2}}';
+		return [
+			'valid' => [[$auth], 'pt_BR', true],
+			'category cannot be forged' => [[$utility], 'pt_BR', false],
+			'parameter count' => [[$multiple], 'pt_BR', false],
+			'wrong language' => [[$auth], 'en_US', false],
+			'empty catalog' => [[], 'pt_BR', false],
+		];
+	}
+
+	#[DataProvider('wizardSelectionCases')]
+	public function testWizardFinalizationRequiresVerifiedSelection(bool $discover, array $catalog, array $selection, bool $accepted): void {
+		$this->client->method('get')->willReturnCallback(function (string $url) use ($catalog): IResponse {
+			return $this->createJsonResponse(['data' => str_ends_with($url, '/phone_numbers')
+				? [['id' => '67890', 'platform_type' => 'CLOUD_API']]
+				: $catalog]);
+		});
+		$id = $this->gateway->interactiveSetupStart([])['sessionId'];
+		$this->gateway->interactiveSetupStep($id, 'set_credentials', [
+			'token' => 'synthetic-token', 'apiVersion' => 'v22.0', 'whatsAppBusinessAccountId' => '12345',
+		]);
+		$this->gateway->interactiveSetupStep($id, 'discover_phones');
+		$this->gateway->interactiveSetupStep($id, 'select_phone', ['phoneNumberId' => '67890']);
+		if ($discover) {
+			$this->gateway->interactiveSetupStep($id, 'discover_templates');
+		}
+		$result = $this->gateway->interactiveSetupStep($id, 'finalize', $selection);
+		$this->assertSame($accepted ? 'ok' : 'error', $result['status']);
+		if ($accepted) {
+			$this->assertSame('', $result['result']['template_name']);
+			$this->assertSame('', $result['result']['template_category']);
+			$this->assertFalse($this->gateway->supportsAuthentication($result['result']));
+		}
+	}
+
+	public static function wizardSelectionCases(): array {
+		$utility = ['name' => 'candidate', 'language' => 'pt_BR', 'status' => 'APPROVED', 'category' => 'UTILITY',
+			'components' => [['type' => 'BODY', 'text' => '{{1}} {{2}}']]];
+		$select = ['templateName' => 'candidate', 'templateLanguage' => 'pt_BR'];
+		return [
+			'before discovery' => [false, [], $select, false],
+			'empty catalog' => [true, [], $select, false],
+			'utility selected' => [true, [$utility], $select, false],
+			'conflicting skip' => [true, [$utility], $select + ['skipAuthentication' => 'true'], false],
+			'explicit application only' => [true, [], ['skipAuthentication' => 'true'], true],
+		];
+	}
+
+	public function testCatalogPaginatesUsingOnlyTheCursorOnTheTrustedEndpoint(): void {
+		$auth = self::catalogValidationCases()['valid'][0][0];
+		$this->client->expects($this->exactly(3))->method('get')->willReturnCallback(function (string $url, array $options) use ($auth): IResponse {
+			if (str_ends_with($url, '/12345/phone_numbers')) {
+				return $this->createJsonResponse(['data' => [['id' => '67890', 'platform_type' => 'CLOUD_API']]]);
+			}
+			$this->assertSame('https://graph.facebook.com/v22.0/12345/message_templates', $url);
+			if (!isset($options['query']['after'])) {
+				return $this->createJsonResponse([
+					'data' => [], 'paging' => ['next' => 'https://example.invalid/next', 'cursors' => ['after' => 'cursor-2']],
+				]);
+			}
+			$this->assertSame('cursor-2', $options['query']['after']);
+			return $this->createJsonResponse(['data' => [$auth]]);
+		});
+		$validated = $this->gateway->validateConfiguration([
+			'access_token' => 'synthetic-token',
+			'phone_number_id' => '67890',
+			'whatsapp_business_account_id' => '12345',
+			'template_name' => 'candidate',
+			'template_language' => 'pt_BR',
+		]);
+		$this->assertSame('AUTHENTICATION', $validated['template_category']);
+	}
+
+	public function testChangingCredentialsInvalidatesPreviouslyDiscoveredCatalog(): void {
+		$auth = self::catalogValidationCases()['valid'][0][0];
+		$this->client->method('get')->willReturnCallback(function (string $url) use ($auth): IResponse {
+			return $this->createJsonResponse(['data' => str_ends_with($url, '/phone_numbers')
+				? [['id' => '67890', 'platform_type' => 'CLOUD_API']]
+				: [$auth]]);
+		});
+		$id = $this->gateway->interactiveSetupStart([])['sessionId'];
+		$credentials = ['token' => 'synthetic-token', 'apiVersion' => 'v22.0', 'whatsAppBusinessAccountId' => '12345'];
+		$this->gateway->interactiveSetupStep($id, 'set_credentials', $credentials);
+		$this->gateway->interactiveSetupStep($id, 'discover_phones');
+		$this->gateway->interactiveSetupStep($id, 'select_phone', ['phoneNumberId' => '67890']);
+		$this->gateway->interactiveSetupStep($id, 'discover_templates');
+		$this->gateway->interactiveSetupStep($id, 'set_credentials', array_replace($credentials, ['token' => 'new-synthetic-token']));
+		$this->assertSame('error', $this->gateway->interactiveSetupStep($id, 'discover_templates')['status']);
+		$this->assertSame('error', $this->gateway->interactiveSetupStep($id, 'finalize', ['templateName' => 'candidate', 'templateLanguage' => 'pt_BR'])['status']);
+	}
+
+	public function testUnrelatedEditPreservesLegacyTemplateWithoutCallingMeta(): void {
+		$this->client->expects($this->never())->method('get');
+		$config = ['template_name' => 'legacy', 'template_language' => 'pt_BR', 'template_category' => '', 'access_token' => 'synthetic'];
+		$this->assertSame([], $this->gateway->validateConfiguration([], $config));
+	}
+
+	#[DataProvider('incompleteOverrideCases')]
+	public function testPartialTemplateOverrideCannotInheritAuthenticationSettings(array $extra): void {
+		$this->gateway->setTemplateName('auth');
+		$this->gateway->setTemplateLanguage('pt_BR');
+		$this->gateway->setTemplateCategory('AUTHENTICATION');
+		$this->client->expects($this->never())->method('post');
+		$this->expectException(MessageTransmissionException::class);
+		$this->gateway->send('5511999990000', 'Synthetic message', $extra);
+	}
+
+	public static function incompleteOverrideCases(): array {
+		return [
+			'name only' => [['template_name' => 'utility']],
+			'language only' => [['template_language' => 'en_US']],
+			'category only' => [['template_category' => 'UTILITY']],
+		];
 	}
 
 	private function createJsonResponse(array $payload): IResponse {

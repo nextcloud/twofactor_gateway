@@ -26,8 +26,13 @@ class StateStorage {
 	) {
 	}
 
+	/** Prefix of every user config key this storage writes for the gateway. */
+	public static function keyPrefix(string $gatewayName): string {
+		return $gatewayName . '_';
+	}
+
 	private function buildConfigKey(string $gatewayName, string $key): string {
-		return $gatewayName . "_$key";
+		return self::keyPrefix($gatewayName) . $key;
 	}
 
 	private function getUserValue(IUser $user, string $gatewayName, string $key, string $default = ''): string {

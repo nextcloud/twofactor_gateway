@@ -26,7 +26,9 @@ use OCP\Authentication\TwoFactorAuth\IPersonalProviderSettings;
 use OCP\Authentication\TwoFactorAuth\IProvider;
 use OCP\Authentication\TwoFactorAuth\IProvidesIcons;
 use OCP\Authentication\TwoFactorAuth\IProvidesPersonalSettings;
+use OCP\Defaults;
 use OCP\IL10N;
+use OCP\IRequest;
 use OCP\ISession;
 use OCP\IURLGenerator;
 use OCP\IUser;
@@ -62,11 +64,15 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 		if ($this->gatewayName) {
 			return $this->gatewayName;
 		}
-		$fqcn = static::class;
+		$this->gatewayName = self::gatewayNameFromClass(static::class);
+		return $this->gatewayName;
+	}
+
+	/** Gateway name of a provider class, e.g. `OCA\TwoFactorGateway\Provider\Channel\Signal\Provider` -> `signal`. */
+	public static function gatewayNameFromClass(string $fqcn): string {
 		$parts = explode('\\', $fqcn);
 		[$name] = array_slice($parts, -2, 1);
-		$this->gatewayName = strtolower($name);
-		return $this->gatewayName;
+		return strtolower($name);
 	}
 
 	#[\Override]
@@ -92,9 +98,19 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 		try {
 			$identifier = $this->stateStorage->get($user, $this->getGatewayName())->getIdentifier() ?? '';
 
-			$message = $this->gateway->getSettings()->allow_markdown ?? false
-				? $this->l10n->t('`%s` is your Nextcloud authentication code', [$secret])
-				: $this->l10n->t('%s is your Nextcloud authentication code', [$secret]);
+			$name = Server::get(Defaults::class)->getName();
+			// Strip the port: the origin-bound line expects a bare host
+			$host = preg_replace('/:\d+$/', '', Server::get(IRequest::class)->getServerHost());
+
+			if ($this->gateway->getSettings()->allowMarkdown) {
+				// Unbalanced markdown in the instance name makes Telegram reject the message
+				$name = addcslashes($name, '_*`[');
+				$message = $this->l10n->t('`%1$s` is your Nextcloud authentication code for %2$s', [$secret, $name]);
+			} else {
+				$message = $this->l10n->t('%1$s is your Nextcloud authentication code for %2$s', [$secret, $name]);
+			}
+			// Origin-bound one-time code line, see https://wicg.github.io/sms-one-time-codes/
+			$message .= "\n\n@" . $host . ' #' . $secret;
 
 			$this->gatewayDispatchService->sendForUser(
 				$user,

@@ -71,6 +71,24 @@ class GatewayTest extends TestCase {
 		));
 	}
 
+	public function testRemoveDeletesTheFieldsOfEveryDriver(): void {
+		$this->whatsAppFactory->method('getFqcnList')->willReturn([
+			'OCA\\TwoFactorGateway\\Provider\\Channel\\WhatsApp\\Provider\\Drivers\\GoWhatsApp\\Gateway',
+			'OCA\\TwoFactorGateway\\Provider\\Channel\\WhatsApp\\Provider\\Drivers\\WhatsAppBusiness\\Gateway',
+		]);
+		$this->goWhatsAppGateway->method('getSettings')->willReturn(new Settings(name: 'GoWhatsApp', id: 'gowhatsapp', fields: [new FieldDefinition(field: 'base_url', prompt: 'Base URL')]));
+		$this->whatsAppBusinessGateway->method('getSettings')->willReturn(new Settings(name: 'WhatsApp Business', id: 'whatsappbusiness', fields: [new FieldDefinition(field: 'phone_number_id', prompt: 'Phone number id')]));
+		$deleted = [];
+		$this->appConfig->method('deleteKey')->willReturnCallback(function (string $app, string $key) use (&$deleted): void {
+			$deleted[] = $key;
+		});
+
+		$this->newGateway()->remove();
+
+		sort($deleted);
+		$this->assertSame(['whatsapp_base_url', 'whatsapp_phone_number_id', 'whatsapp_provider'], array_values(array_unique($deleted)));
+	}
+
 	public function testProviderCatalogExposesGoWhatsAppAndWhatsAppBusiness(): void {
 		$this->whatsAppFactory
 			->method('getFqcnList')
@@ -116,6 +134,17 @@ class GatewayTest extends TestCase {
 
 		$gateway = $this->newGateway();
 		$gateway->send('+55 (11) 99999-9999', 'codigo 123', ['source' => 'test']);
+	}
+
+	public function testConfigurationIsTheSelectedDriversOwn(): void {
+		// cliConfigure() writes the driver's keys (gowhatsapp_*), so occ configure must read those.
+		$this->goWhatsAppGateway->method('getSettings')->willReturn(new Settings(name: 'GoWhatsApp', id: 'gowhatsapp', fields: []));
+		$this->goWhatsAppGateway->method('getConfiguration')->willReturn(['base_url' => 'http://gowa', 'phone' => '491']);
+
+		$this->assertSame(
+			['base_url' => 'http://gowa', 'phone' => '491', 'provider' => 'gowhatsapp'],
+			$this->newGateway()->getConfiguration(),
+		);
 	}
 
 	public function testCliConfigureDelegatesToGoWhatsAppGateway(): void {

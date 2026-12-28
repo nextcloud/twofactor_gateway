@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s თქვენი Nextcloud-ის აუტენტიფიკაციის კოდია",
     "Enabled" : "მოქმედია",
     "Disabled" : "არაა მოქმედი",
     "Edit" : "შეცვლა",
@@ -14,6 +13,7 @@ OC.L10N.register(
     "Close" : "დახურვა",
     "Device" : "მოწყობილობა",
     "Phone number" : "ტელეფონის ნომერი",
+    "Continue" : "Continue",
     "Header" : "დასათაურება",
     "Language" : "ენა",
     "Retry" : "ვცადოთ ახლიდან",

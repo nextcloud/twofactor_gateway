@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s ir Tavs Nextcloud autentificēšanās kods",
     "Enabled" : "Iespējots",
     "Disabled" : "Atspējots",
     "Edit" : "Labot",
@@ -16,6 +15,7 @@ OC.L10N.register(
     "Close" : "Aizvērt",
     "Device" : "Ierīce",
     "Phone number" : "Tālruņa numurs",
+    "Back" : "Atpakaļ",
     "Continue" : "Turpināt",
     "Status:" : "Statuss:",
     "Language" : "Valoda",

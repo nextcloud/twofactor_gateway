@@ -13,8 +13,10 @@ use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
+use OCA\TwoFactorGateway\Provider\Gateway\IAuthenticationGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IConfigurationChangeAwareGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IDefaultInstanceAwareGateway;
+use OCA\TwoFactorGateway\Provider\Gateway\IGatewayConfigurationValidator;
 use OCA\TwoFactorGateway\Provider\Gateway\IInteractiveSetupGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IProviderCatalogGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestMessageProvider;
@@ -24,12 +26,28 @@ use OCP\IAppConfig;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IProviderCatalogGateway, IInteractiveSetupGateway, IDefaultInstanceAwareGateway, ITestResultEnricher, ITestMessageProvider {
+class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IProviderCatalogGateway, IInteractiveSetupGateway, IDefaultInstanceAwareGateway, ITestResultEnricher, ITestMessageProvider, IAuthenticationGateway, IGatewayConfigurationValidator {
 	public function __construct(
 		public IAppConfig $appConfig,
 		private Factory $whatsAppProviderFactory,
 	) {
 		parent::__construct($appConfig);
+	}
+
+	/**
+	 * Without settings, remove the primary configuration of every driver, not
+	 * only of the selected one, as the SMS and Telegram gateways do.
+	 */
+	#[\Override]
+	public function remove(?Settings $settings = null): void {
+		if ($settings !== null) {
+			parent::remove($settings);
+			return;
+		}
+		$selector = $this->getProviderSelectorField();
+		foreach ($this->getProviderCatalog() as $provider) {
+			parent::remove(new Settings(name: 'WhatsApp', id: 'whatsapp', fields: [$selector, ...$provider['fields']]));
+		}
 	}
 
 	#[\Override]
@@ -59,6 +77,52 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IPro
 			instructions: $instructions,
 			fields: $fields,
 		);
+	}
+
+	/**
+	 * The primary configuration lives in the selected driver's keys (e.g.
+	 * gowhatsapp_*), which its cliConfigure() writes; the gateway's own keys
+	 * hold none of it.
+	 */
+	#[\Override]
+	public function getConfiguration(?Settings $settings = null): array {
+		if ($settings !== null || is_array($this->runtimeConfig)) {
+			return parent::getConfiguration($settings);
+		}
+		try {
+			$driver = $this->getProvider();
+		} catch (ConfigurationException) {
+			return parent::getConfiguration();
+		}
+		$driverId = (string)($driver->getSettings()->id ?? $driver->getProviderId());
+		return [...$driver->getConfiguration(), $this->getProviderSelectorField()->field => $driverId];
+	}
+
+	#[\Override]
+	public function supportsAuthentication(array $config): bool {
+		try {
+			$provider = $this->getProvider($config['provider'] ?? '');
+			return !$provider instanceof IAuthenticationGateway || $provider->supportsAuthentication($config);
+		} catch (ConfigurationException) {
+			return false;
+		}
+	}
+
+	#[\Override]
+	public function validateConfiguration(array $config, array $previous = []): array {
+		$providerId = $config['provider'] ?? $previous['provider'] ?? '';
+		try {
+			$provider = $this->getProvider($providerId);
+		} catch (ConfigurationException) {
+			throw new \InvalidArgumentException('Invalid WhatsApp provider.');
+		}
+		if (!$provider instanceof IGatewayConfigurationValidator) {
+			return $config;
+		}
+		if (($previous['provider'] ?? '') !== $providerId) {
+			$previous = [];
+		}
+		return $provider->validateConfiguration($config, $previous);
 	}
 
 	#[\Override]
