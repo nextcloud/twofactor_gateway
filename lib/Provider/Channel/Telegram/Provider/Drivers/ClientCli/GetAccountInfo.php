@@ -16,7 +16,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/** @psalm-suppress UndefinedClass */
 #[AsCommand(name: 'telegram:get-account-info', description: 'Get the logged-in Telegram account name and avatar')]
 class GetAccountInfo extends AbstractMadelineCommand {
 	private const MAX_INLINE_AVATAR_BYTES = 524288;

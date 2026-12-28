@@ -46,6 +46,7 @@ jobs:
           ini-values: disable_functions=
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          update: true
 
       - name: Install dependencies
         run: |
@@ -61,7 +62,8 @@ jobs:
           composer update roave/security-advisories --no-scripts --no-interaction
 
       - name: Install nextcloud/ocp
-        run: composer require --dev nextcloud/ocp:dev-${{ steps.versions.outputs.branches-max }} --ignore-platform-reqs --with-dependencies
+        # Skip post-update-cmd, which would upgrade the tools in vendor-bin past their lock files.
+        run: composer require --dev nextcloud/ocp:dev-${{ steps.versions.outputs.branches-max }} --ignore-platform-reqs --with-dependencies --no-scripts
 
       - name: Run coding standards check
         run: composer run psalm -- --threads=1 --monochrome --no-progress --output-format=github

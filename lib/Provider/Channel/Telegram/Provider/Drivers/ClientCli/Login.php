@@ -36,7 +36,6 @@ class Login extends AbstractMadelineCommand {
 
 		try {
 			$api = $this->buildMadelineApi($sessionDirectory, $logEnabled, $logFile);
-			/** @psalm-suppress UndefinedClass */
 			if ($api->getAuthorization() === API::LOGGED_IN) {
 				$output->writeln('<info>Telegram login already completed for this session.</info>');
 				return Command::SUCCESS;
