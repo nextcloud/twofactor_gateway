@@ -1,6 +1,8 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
+    "Enabled" : "Yoqilgan",
+    "Disabled" : "Disabled",
     "Edit" : "Tahrirlash",
     "Delete" : "Oʻchirish",
     "Groups" : "Groups",
@@ -12,11 +14,14 @@ OC.L10N.register(
     "Close" : "Yopish",
     "Back" : "Orqaga",
     "Continue" : "Davom etish",
+    "Status:" : "Holati:",
+    "Language" : "Language",
     "Retry" : "Qayta urinish",
     "Enable" : "Enable",
     "Verify" : "Verify",
     "Confirm" : "Confirm",
     "Disable" : "Oʻchirish",
+    "Authentication code" : "Autentifikatsiya kodi",
     "Submit" : "Yuborish"
 },
 "nplurals=1; plural=0;");

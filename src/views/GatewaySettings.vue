@@ -25,7 +25,7 @@
 					class="input"
 					:spellcheck="false"
 					:error="verificationError.length > 0"
-					:helper-text="verificationError" />
+					:helperText="verificationError" />
 				<NcButton :disabled="submitting" @click="verify">
 					<template #icon>
 						<NcLoadingIcon v-if="submitting" :size="20" />
@@ -138,7 +138,7 @@ export default {
 					this.phoneNumber = data.phoneNumber
 				})
 				.catch(({ response }) => {
-					console.debug(response.data)
+					console.debug(response?.data)
 					this.state = 1
 					this.verificationError = response?.data?.message ?? ''
 				})
@@ -155,7 +155,7 @@ export default {
 				})
 				.catch(({ response }) => {
 					this.state = 1
-					this.verificationError = response?.data?.ocs?.data?.message ?? ''
+					this.verificationError = response?.data?.message ?? ''
 				})
 				.finally(() => { this.submitting = false })
 		},

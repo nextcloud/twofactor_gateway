@@ -4,8 +4,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
-import GatewayInstanceCard from '../../components/GatewayInstanceCard.vue'
-import type { FieldDefinition, GatewayInstance } from '../../services/adminGatewayApi.ts'
+import type { FieldDefinition, GatewayInstance } from '@lib/twofactor-gateway'
+import { GatewayInstanceCard } from '@lib/twofactor-gateway/components/gatewayInstanceCard'
 
 Object.defineProperty(window, 'matchMedia', {
 	writable: true,
@@ -76,11 +76,11 @@ describe('GatewayInstanceCard', () => {
 		expect(wrapper.text()).toContain('My Signal Config')
 	})
 
-	it('shows the "Default" badge when the instance is the default', () => {
+	it('marks the card with default styling when the instance is default', () => {
 		const wrapper = mount(GatewayInstanceCard, {
 			props: { instance: makeInstance({ default: true }), fields },
 		})
-		expect(wrapper.text()).toContain('tr:Default')
+		expect(wrapper.classes()).toContain('gateway-instance-card--default')
 	})
 
 	it('does not show the "Default" badge for non-default instances', () => {
@@ -104,17 +104,14 @@ describe('GatewayInstanceCard', () => {
 		expect(wrapper.text()).toContain('tr:Incomplete')
 	})
 
-	it('hides the "Set as default" button and shows a disabled star for the default instance', () => {
+	it('hides the "Set as default" button and shows default indicator action for default instance', () => {
 		const wrapper = mount(GatewayInstanceCard, {
 			props: { instance: makeInstance({ default: true }), fields },
 		})
 		const buttons = wrapper.findAll('button')
-		const titlesAndDisabled = buttons.map((b) => ({
-			title: b.attributes('title'),
-			disabled: b.attributes('disabled'),
-		}))
-		expect(titlesAndDisabled.some((b) => b.title === 'tr:This is the default instance' && b.disabled !== undefined)).toBe(true)
-		expect(titlesAndDisabled.some((b) => b.title === 'tr:Set as default')).toBe(false)
+		const titles = buttons.map((b) => b.attributes('title'))
+		expect(titles).toContain('tr:This is the default instance')
+		expect(titles).not.toContain('tr:Set as default')
 	})
 
 	it('shows the "Set as default" button for non-default instances', () => {
@@ -123,6 +120,20 @@ describe('GatewayInstanceCard', () => {
 		})
 		const buttons = wrapper.findAll('button')
 		expect(buttons.some((b) => b.attributes('title') === 'tr:Set as default')).toBe(true)
+	})
+
+	it.each([
+		['unconfigured', {}, true],
+		['utility', { template_name: 'notice', template_language: 'pt_BR', template_category: 'UTILITY' }, true],
+		['legacy', { template_name: 'notice', template_language: 'pt_BR' }, true],
+		['authentication', { template_name: 'auth', template_language: 'pt_BR', template_category: 'AUTHENTICATION' }, false],
+	] as const)('controls the OTP test for a %s WhatsApp Business template', (_case, config, disabled) => {
+		const wrapper = mount(GatewayInstanceCard, {
+			props: { instance: makeInstance({ providerId: 'whatsappbusiness', config: { ...config } }), fields },
+		})
+		const button = wrapper.findAll('button').find(b => b.attributes('title') === 'tr:Test this instance')
+		expect(button?.attributes('disabled') !== undefined).toBe(disabled)
+		expect(wrapper.text().includes('Authentication template required for OTP tests')).toBe(disabled)
 	})
 
 	it('disables the test button when the instance is incomplete', () => {
@@ -159,13 +170,13 @@ describe('GatewayInstanceCard', () => {
 		expect(wrapper.emitted('delete')).toEqual([['abc123']])
 	})
 
-	it('emits "set-default" with instance id when the set-default button is clicked', async () => {
+	it('emits "setDefault" with instance id when the set-default button is clicked', async () => {
 		const wrapper = mount(GatewayInstanceCard, {
 			props: { instance: makeInstance({ id: 'abc123', default: false }), fields },
 		})
 		const setDefaultButton = wrapper.findAll('button').find((b) => b.attributes('title') === 'tr:Set as default')
 		await setDefaultButton?.trigger('click')
-		expect(wrapper.emitted('set-default')).toEqual([['abc123']])
+		expect(wrapper.emitted('setDefault')).toEqual([['abc123']])
 	})
 
 	it('emits "test" with instance id when the test button is clicked', async () => {
@@ -240,6 +251,27 @@ describe('GatewayInstanceCard', () => {
 		expect(groupChips).toHaveLength(2)
 		expect(groupChips[0].text()).toBe('Client A')
 		expect(groupChips[1].text()).toBe('Admins')
+	})
+
+	it('prefers backend-provided group names when available', () => {
+		const instance = makeInstance({ groupIds: ['client-a', 'admins'], priority: 20 })
+		const wrapper = mount(GatewayInstanceCard, {
+			props: {
+				instance,
+				fields,
+				groupNames: ['Operations', 'Admins'],
+				groups: [
+					{ id: 'client-a', displayName: 'Client A' },
+					{ id: 'admins', displayName: 'Admins' },
+				],
+			},
+		})
+
+		const groupChips = wrapper.findAll('.routing-group-chip')
+		expect(groupChips).toHaveLength(2)
+		expect(groupChips[0].text()).toBe('Operations')
+		expect(groupChips[1].text()).toBe('Admins')
+		expect(wrapper.text()).not.toContain('Client A')
 	})
 
 	it('renders boolean fields with readable labels', () => {

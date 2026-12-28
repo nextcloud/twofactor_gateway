@@ -15,9 +15,9 @@
 			class="wizard-account-card">
 			<div class="wizard-account-summary">
 				<NcAvatar
-					:display-name="wizardAccountName"
+					:displayName="wizardAccountName"
 					:url="wizardAccountAvatarUrl || undefined"
-					:is-no-user="true"
+					:isNoUser="true"
 					:size="36" />
 				<div class="wizard-account-summary__text">
 					<strong>{{ t('twofactor_gateway', 'Connected account') }}</strong>
@@ -43,7 +43,7 @@
 			</div>
 			<div class="modal-field">
 				<NcCheckboxRadioSwitch
-					:model-value="bootstrapLogEnabled"
+					:modelValue="bootstrapLogEnabled"
 					@update:modelValue="bootstrapLogEnabled = !!$event">
 					{{ t('twofactor_gateway', 'Save Madeline diagnostic logs') }}
 				</NcCheckboxRadioSwitch>
@@ -165,12 +165,8 @@ import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { t } from '@nextcloud/l10n'
-import {
-	cancelInteractiveSetup,
-	interactiveSetupStep,
-	startInteractiveSetup,
-	type InteractiveSetupResponse,
-} from '../../../services/adminGatewayApi.ts'
+import { useGatewayAdminApi } from '@lib/twofactor-gateway'
+import type { InteractiveSetupResponse } from '@lib/twofactor-gateway'
 
 export default defineComponent({
 	name: 'SetupPanel',
@@ -190,9 +186,12 @@ export default defineComponent({
 		config: { type: Object as PropType<Record<string, string>>, required: true },
 		canStart: { type: Boolean, default: true },
 	},
-	emits: ['merge-config', 'setup-completed', 'update:wizardActive'],
+	emits: ['mergeConfig', 'setupCompleted', 'update:wizardActive'],
 	setup() {
-		return { t }
+		return {
+			t,
+			gatewayAdminApi: useGatewayAdminApi(),
+		}
 	},
 	data() {
 		return {
@@ -313,7 +312,7 @@ export default defineComponent({
 			}
 			this.pollAttempt++
 			try {
-				const response = await interactiveSetupStep(this.gatewayId, this.wizardSessionId, 'poll_login')
+				const response = await this.gatewayAdminApi.interactiveSetupStep(this.gatewayId, this.wizardSessionId, 'poll_login')
 				this.applyWizardResponse(response)
 				if (this.wizardSessionId && (this.wizardStep === 'scan_qr' || this.wizardStep === 'password_polling') && response.status !== 'error') {
 					this.schedulePoll()
@@ -367,8 +366,8 @@ export default defineComponent({
 				this.wizardStep = ''
 				this.wizardPassword = ''
 				if (response.config) {
-					this.$emit('merge-config', response.config)
-					this.$emit('setup-completed', response.config)
+					this.$emit('mergeConfig', response.config)
+					this.$emit('setupCompleted', response.config)
 				}
 			}
 
@@ -391,7 +390,7 @@ export default defineComponent({
 			this.bootstrapApiHash = sanitizedApiHash
 			this.bootstrapLogPath = normalizedLogPath
 
-			this.$emit('merge-config', {
+			this.$emit('mergeConfig', {
 				api_id: sanitizedApiId,
 				api_hash: sanitizedApiHash,
 				provider: this.providerId,
@@ -403,7 +402,7 @@ export default defineComponent({
 				// TRANSLATORS: Keep U+00A0 before the ellipsis so it never wraps to a new line, per Nextcloud translation style guide.
 				this.wizardMessage = t('twofactor_gateway', 'Starting guided setup\u00A0…')
 				this.wizardMessageType = 'info'
-				const response = await startInteractiveSetup(this.gatewayId, {
+				const response = await this.gatewayAdminApi.startInteractiveSetup(this.gatewayId, {
 					provider: this.providerId,
 					api_id: sanitizedApiId,
 					api_hash: sanitizedApiHash,
@@ -431,7 +430,7 @@ export default defineComponent({
 				// TRANSLATORS: Keep U+00A0 before the ellipsis so it never wraps to a new line, per Nextcloud translation style guide.
 				this.wizardMessage = t('twofactor_gateway', 'Processing guided setup step\u00A0…')
 				this.wizardMessageType = 'info'
-				const response = await interactiveSetupStep(this.gatewayId, this.wizardSessionId, action, input)
+				const response = await this.gatewayAdminApi.interactiveSetupStep(this.gatewayId, this.wizardSessionId, action, input)
 				this.applyWizardResponse(response)
 			} catch (error) {
 				this.wizardMessage = this.normalizeErrorMessage(error)
@@ -450,7 +449,7 @@ export default defineComponent({
 
 			this.wizardLoading = true
 			try {
-				await cancelInteractiveSetup(this.gatewayId, this.wizardSessionId)
+				await this.gatewayAdminApi.cancelInteractiveSetup(this.gatewayId, this.wizardSessionId)
 				this.wizardSessionId = ''
 				this.wizardStep = ''
 				this.wizardQrSvg = ''

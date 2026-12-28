@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
+use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -88,6 +89,13 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->assertSame([], $instances);
 	}
 
+	public function testAnInstanceWithoutFieldsIsIncomplete(): void {
+		// e.g. SMS whose driver cannot be resolved
+		$gateway = $this->makeGatewayMock('sms', 'SMS', []);
+
+		$this->assertFalse($this->service->createInstance($gateway, 'Broken', [])['isComplete']);
+	}
+
 	public function testCreateInstanceStoresConfigAndReturnsRecord(): void {
 		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
 			['field' => 'token', 'prompt' => 'Bot Token'],
@@ -99,6 +107,26 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->assertSame('Production', $instance['label']);
 		$this->assertSame(['token' => 'abc123'], $instance['config']);
 		$this->assertArrayHasKey('createdAt', $instance);
+	}
+
+	public function testCreateInstanceStoresCreatorUserIdWhenProvided(): void {
+		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
+			['field' => 'token', 'prompt' => 'Bot Token'],
+		]);
+
+		$instance = $this->service->createInstance(
+			$gateway,
+			'Production',
+			['token' => 'abc123'],
+			[],
+			0,
+			'delegated-admin',
+		);
+
+		$this->assertSame('delegated-admin', $instance['createdByUserId']);
+
+		$fetched = $this->service->getInstance($gateway, $instance['id']);
+		$this->assertSame('delegated-admin', $fetched['createdByUserId']);
 	}
 
 	public function testFirstCreatedInstanceBecomesDefault(): void {
@@ -169,6 +197,84 @@ class GatewayConfigServiceTest extends AppTestCase {
 
 		$this->assertSame('New Label', $updated['label']);
 		$this->assertSame(['token' => 'new-token'], $updated['config']);
+	}
+
+	public function testUpdateInstanceThrowsWhenNotFoundWithoutChangingExistingInstances(): void {
+		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
+			['field' => 'token', 'prompt' => 'Token'],
+		]);
+		$existing = $this->service->createInstance($gateway, 'Existing', ['token' => 'old-token']);
+
+		try {
+			$this->service->updateInstance($gateway, 'nonexistent-id', 'New Label', ['token' => 'new-token']);
+			$this->fail('Updating an unknown instance must throw');
+		} catch (GatewayInstanceNotFoundException) {
+			$this->assertSame([$existing], $this->service->listInstances($gateway));
+		}
+	}
+
+	public function testUpdateInstanceKeepsExistingSecretWhenSubmittedBlank(): void {
+		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
+			['field' => 'token', 'prompt' => 'Token', 'type' => 'secret'],
+		]);
+		$created = $this->service->createInstance($gateway, 'Production', ['token' => 'keep-me']);
+
+		$updated = $this->service->updateInstance($gateway, $created['id'], 'Production', ['token' => '']);
+
+		$this->assertSame('keep-me', $updated['config']['token']);
+		$this->assertSame(
+			'keep-me',
+			$this->appConfig->getValueString('twofactor_gateway', 'telegram:' . $created['id'] . ':token', '__missing__'),
+		);
+	}
+
+	public function testUpdateCatalogInstanceDeletesOldProviderSpecificFieldsWhenProviderChanges(): void {
+		$whatsAppGateway = $this->makeCatalogGatewayMock(
+			'whatsapp',
+			'WhatsApp',
+			[['field' => 'base_url', 'prompt' => 'Base URL']],
+			'provider',
+			[
+				[
+					'id' => 'gowhatsapp',
+					'name' => 'GoWhatsApp',
+					'fields' => [
+						['field' => 'device_name', 'prompt' => 'Device name', 'optional' => true],
+					],
+				],
+				[
+					'id' => 'whapi',
+					'name' => 'Whapi',
+					'fields' => [
+						['field' => 'api_key', 'prompt' => 'API Key', 'optional' => false],
+					],
+				],
+			],
+		);
+
+		$created = $this->service->createInstance($whatsAppGateway, 'Tenant A', [
+			'provider' => 'whapi',
+			'api_key' => 'key-123',
+		]);
+
+		$this->service->updateInstance($whatsAppGateway, $created['id'], 'Tenant A', [
+			'provider' => 'gowhatsapp',
+			'base_url' => 'https://gowhatsapp.example.test',
+			'device_name' => 'TwoFactor Gateway',
+		]);
+
+		$this->assertSame(
+			'__missing__',
+			$this->appConfig->getValueString('twofactor_gateway', 'whatsapp:' . $created['id'] . ':api_key', '__missing__'),
+		);
+		$this->assertSame(
+			'TwoFactor Gateway',
+			$this->appConfig->getValueString('twofactor_gateway', 'whatsapp:' . $created['id'] . ':device_name', '__missing__'),
+		);
+		$this->assertSame(
+			'gowhatsapp',
+			$this->appConfig->getValueString('twofactor_gateway', 'whatsapp:' . $created['id'] . ':provider', '__missing__'),
+		);
 	}
 
 	public function testCreateAndUpdateInstancePersistRoutingMetadata(): void {
@@ -249,7 +355,7 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->service->setDefaultInstance($gateway, 'nonexistent');
 	}
 
-	public function testListInstancesRepairsGatewayRegistryWhenNoDefaultExists(): void {
+	public function testListInstancesNormalizesDefaultWithoutWritingTheRegistry(): void {
 		$gateway = $this->makeGatewayMock('telegram', 'Telegram', [
 			['field' => 'token', 'prompt' => 'Token'],
 		]);
@@ -273,6 +379,7 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->appConfig->setValueString('twofactor_gateway', 'instances:telegram', json_encode($registry, JSON_THROW_ON_ERROR));
 
 		$instances = $this->service->listInstances($gateway);
+		$this->assertSame($registry, json_decode($this->appConfig->getValueString('twofactor_gateway', 'instances:telegram', '[]'), true, 512, JSON_THROW_ON_ERROR));
 		$instancesById = array_column($instances, null, 'id');
 
 		$this->assertTrue($instancesById[$first['id']]['default']);
@@ -401,6 +508,43 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$this->assertTrue($fetched['isComplete']);
 	}
 
+	public function testCatalogInstanceRecordDoesNotExposeFieldsFromOtherProviders(): void {
+		$whatsAppGateway = $this->makeCatalogGatewayMock(
+			'whatsapp',
+			'WhatsApp',
+			[['field' => 'base_url', 'prompt' => 'Base URL']],
+			'provider',
+			[
+				[
+					'id' => 'gowhatsapp',
+					'name' => 'GoWhatsApp',
+					'fields' => [
+						['field' => 'base_url', 'prompt' => 'Base URL', 'optional' => false],
+					],
+				],
+				[
+					'id' => 'whatsappbusiness',
+					'name' => 'WhatsApp Business',
+					'fields' => [
+						['field' => 'phone_number_id', 'prompt' => 'Phone Number ID', 'optional' => false],
+					],
+				],
+			],
+		);
+
+		$created = $this->service->createInstance($whatsAppGateway, 'Business', [
+			'provider' => 'whatsappbusiness',
+			'phone_number_id' => 'test_9999999999999',
+			'base_url' => 'https://gowhatsapp.example.test',
+		]);
+
+		$fetched = $this->service->getInstance($whatsAppGateway, $created['id']);
+
+		$this->assertSame('whatsappbusiness', $fetched['config']['provider']);
+		$this->assertSame('test_9999999999999', $fetched['config']['phone_number_id']);
+		$this->assertArrayNotHasKey('base_url', $fetched['config']);
+	}
+
 	public function testDeleteCatalogInstanceRemovesSelectorAndProviderSpecificFields(): void {
 		$whatsAppGateway = $this->makeCatalogGatewayMock(
 			'whatsapp',
@@ -481,5 +625,33 @@ class GatewayConfigServiceTest extends AppTestCase {
 		$b = $this->service->createInstance($telegram, 'B', ['token' => 'tok']);
 
 		$this->assertNotSame($a['id'], $b['id']);
+	}
+
+	public function testRegistryRecordsStoreWhetherTheInstanceIsComplete(): void {
+		$gateway = $this->makeGatewayMock('signal', 'Signal', [
+			['field' => 'url', 'prompt' => 'URL', 'optional' => false],
+		]);
+		$this->service->createInstance($gateway, 'Draft', []);
+		$this->service->createInstance($gateway, 'Prod', ['url' => 'http://127.0.0.1:7583']);
+
+		$stored = json_decode(self::$store[Application::APP_ID]['instances:signal'], true);
+		$this->assertSame([false, true], array_column($stored, 'complete'));
+	}
+
+	/** A failure of the whole gateway says nothing about each instance. */
+	public function testRefreshKeepsStoredFlagsWhenTheGatewaySettingsFail(): void {
+		$gateway = $this->makeGatewayMock('signal', 'Signal', [
+			['field' => 'url', 'prompt' => 'URL', 'optional' => false],
+		]);
+		$this->service->createInstance($gateway, 'Draft', []);
+		$this->service->createInstance($gateway, 'Prod', ['url' => 'http://127.0.0.1:7583']);
+		$broken = $this->createMock(IGateway::class);
+		$broken->method('getProviderId')->willReturn('signal');
+		$broken->method('getSettings')->willThrowException(new \InvalidArgumentException('Invalid type <bogus>'));
+
+		$this->service->refreshCompletenessWithDrivers($broken);
+
+		$stored = json_decode(self::$store[Application::APP_ID]['instances:signal'], true);
+		$this->assertSame([false, true], array_column($stored, 'complete'));
 	}
 }

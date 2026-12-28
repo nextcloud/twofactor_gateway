@@ -59,8 +59,12 @@ test('admin can create a new gateway instance', async ({ page, request }, testIn
 test('admin can edit an existing gateway instance', async ({ page, request }) => {
 	// Setup: create an instance via API
 	const instance = await createGatewayInstance(
-		request, adminUser, adminPassword,
-		'signal', 'Original Label', { url: 'http://original.example.com' },
+		request,
+		adminUser,
+		adminPassword,
+		'signal',
+		'Original Label',
+		{ url: 'http://original.example.com' },
 	)
 
 	await openAdminSettings(page)
@@ -89,8 +93,12 @@ test('admin can edit an existing gateway instance', async ({ page, request }) =>
 test('admin can delete a gateway instance', async ({ page, request }) => {
 	// Setup: create an instance via API
 	const instance = await createGatewayInstance(
-		request, adminUser, adminPassword,
-		'signal', 'To Be Deleted', { url: 'http://todelete.example.com' },
+		request,
+		adminUser,
+		adminPassword,
+		'signal',
+		'To Be Deleted',
+		{ url: 'http://todelete.example.com' },
 	)
 
 	await openAdminSettings(page)
@@ -113,12 +121,20 @@ test('admin can delete a gateway instance', async ({ page, request }) => {
 test('admin can set an instance as the default', async ({ page, request }) => {
 	// Setup: create two instances via API
 	const first = await createGatewayInstance(
-		request, adminUser, adminPassword,
-		'signal', 'First Instance', { url: 'http://first.example.com' },
+		request,
+		adminUser,
+		adminPassword,
+		'signal',
+		'First Instance',
+		{ url: 'http://first.example.com' },
 	)
 	const second = await createGatewayInstance(
-		request, adminUser, adminPassword,
-		'signal', 'Second Instance', { url: 'http://second.example.com' },
+		request,
+		adminUser,
+		adminPassword,
+		'signal',
+		'Second Instance',
+		{ url: 'http://second.example.com' },
 	)
 
 	await openAdminSettings(page)

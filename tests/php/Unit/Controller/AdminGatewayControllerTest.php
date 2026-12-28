@@ -11,22 +11,41 @@ namespace OCA\TwoFactorGateway\Tests\Unit\Controller;
 
 use OCA\TwoFactorGateway\Controller\AdminGatewayController;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
 use OCA\TwoFactorGateway\Exception\GatewayInstanceNotFoundException;
+use OCA\TwoFactorGateway\Exception\GatewayLastInstancePermissionDeniedException;
+use OCA\TwoFactorGateway\Exception\GatewayPermissionDeniedException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeConfirmationRequiredException;
+use OCA\TwoFactorGateway\Exception\GatewayPurgeException;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
+use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IInteractiveSetupGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IProviderCatalogGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestIdentifierNormalizer;
+use OCA\TwoFactorGateway\Provider\Gateway\ITestMessageProvider;
 use OCA\TwoFactorGateway\Provider\Gateway\ITestResultEnricher;
 use OCA\TwoFactorGateway\Provider\Settings;
+use OCA\TwoFactorGateway\Service\GatewayAdminScreenService;
+use OCA\TwoFactorGateway\Service\GatewayCatalogService;
 use OCA\TwoFactorGateway\Service\GatewayConfigService;
 use OCA\TwoFactorGateway\Service\GatewayConfigurationSyncService;
+use OCA\TwoFactorGateway\Service\GatewayFieldSanitizer;
+use OCA\TwoFactorGateway\Service\GatewayInstanceMutationService;
+use OCA\TwoFactorGateway\Service\GatewayInteractiveSetupSessionService;
+use OCA\TwoFactorGateway\Service\GatewayLock;
+use OCA\TwoFactorGateway\Service\GatewayPermissionService;
+use OCA\TwoFactorGateway\Service\GatewayRemovalService;
+use OCA\TwoFactorGateway\Service\GatewayViewScope;
 use OCP\AppFramework\Http;
 use OCP\IAppConfig;
 use OCP\IGroup;
 use OCP\IGroupManager;
+use OCP\IL10N;
 use OCP\IRequest;
+use OCP\IUser;
+use OCP\IUserSession;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Input\InputInterface;
@@ -34,34 +53,118 @@ use Symfony\Component\Console\Output\OutputInterface;
 
 class AdminGatewayControllerTest extends TestCase {
 	private AdminGatewayController $controller;
+	private GatewayAdminScreenService&MockObject $gatewayAdminScreenService;
+	private GatewayCatalogService&MockObject $gatewayCatalogService;
 	private GatewayConfigService&MockObject $configService;
 	private GatewayFactory&MockObject $gatewayFactory;
 	private GatewayConfigurationSyncService&MockObject $gatewayConfigurationSyncService;
+	private GatewayInteractiveSetupSessionService&MockObject $gatewayInteractiveSetupSessionService;
 	private IGroupManager&MockObject $groupManager;
+	private GatewayPermissionService&MockObject $gatewayPermissionService;
+	private GatewayViewScope $resolvedViewScope;
+	private IUser&MockObject $actor;
+	private IUserSession&MockObject $userSession;
+	private GatewayRemovalService&MockObject $gatewayRemovalService;
+	private bool $gatewayBusy = false;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$request = $this->createMock(IRequest::class);
+		$this->actor = $this->createMock(IUser::class);
+		$this->gatewayAdminScreenService = $this->createMock(GatewayAdminScreenService::class);
+		$this->gatewayCatalogService = $this->createMock(GatewayCatalogService::class);
 		$this->configService = $this->createMock(GatewayConfigService::class);
 		$this->gatewayFactory = $this->createMock(GatewayFactory::class);
 		$this->gatewayConfigurationSyncService = $this->createMock(GatewayConfigurationSyncService::class);
+		$this->gatewayInteractiveSetupSessionService = $this->createMock(GatewayInteractiveSetupSessionService::class);
 		$this->groupManager = $this->createMock(IGroupManager::class);
+		$this->gatewayPermissionService = $this->createMock(GatewayPermissionService::class);
+		$this->userSession = $this->createMock(IUserSession::class);
+		$this->gatewayRemovalService = $this->createMock(GatewayRemovalService::class);
+		$l10n = $this->createMock(IL10N::class);
+		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
+		$this->resolvedViewScope = GatewayViewScope::ADMIN;
 		$this->gatewayConfigurationSyncService->method('syncAfterConfigurationChange');
+		$this->actor->method('getUID')->willReturn('admin-user');
+		$this->userSession->method('getUser')->willReturn($this->actor);
+		$this->gatewayPermissionService->method('resolveViewScope')->willReturnCallback(
+			fn (): GatewayViewScope => $this->resolvedViewScope,
+		);
+		$this->gatewayPermissionService->method('filterVisibleInstances')->willReturnCallback(
+			static fn (?IUser $actor, array $instances): array => $instances,
+		);
+		$this->gatewayCatalogService->method('createInstanceView')->willReturnCallback(
+			static fn (?IUser $actor, IGateway $gateway, array $instance): array => $instance,
+		);
 
+		$lock = $this->createStub(GatewayLock::class);
+		$lock->method('run')->willReturnCallback(function (string $name, callable $callback): mixed {
+			if ($this->gatewayBusy) {
+				throw new GatewayBusyException();
+			}
+			return $callback();
+		});
 		$this->controller = new AdminGatewayController(
 			$request,
+			$this->gatewayAdminScreenService,
+			$this->gatewayCatalogService,
 			$this->configService,
 			$this->gatewayFactory,
-			$this->gatewayConfigurationSyncService,
+			new GatewayInstanceMutationService($this->configService, $this->gatewayPermissionService, new GatewayFieldSanitizer(), $lock, $this->gatewayConfigurationSyncService),
+			new GatewayFieldSanitizer(),
 			$this->groupManager,
+			$this->gatewayPermissionService,
+			$this->gatewayInteractiveSetupSessionService,
+			$this->userSession,
+			$this->gatewayRemovalService,
+			$l10n,
 		);
 	}
 
-	private function makeGatewayMock(string $id): IGateway&MockObject {
+	public function testGetScreenReturnsScreenReadyPayload(): void {
+		$screen = [
+			'gateways' => [['id' => 'signal', 'name' => 'Signal', 'fields' => [], 'instances' => []]],
+			'groups' => [['id' => 'admins', 'displayName' => 'Admins']],
+			'allowedActions' => [
+				'canView' => true,
+				'canCreateInstances' => true,
+				'canEditInstances' => true,
+				'canDeleteInstances' => true,
+				'canSetDefaultInstances' => true,
+				'canManageRouting' => true,
+				'canTestInstances' => true,
+				'canReorderInstances' => true,
+			],
+			'items' => [[
+				'orderKey' => 'signal:s1',
+				'gatewayId' => 'signal',
+				'providerName' => 'Signal',
+				'fields' => [],
+				'instance' => ['id' => 's1', 'label' => 'Signal Prod', 'priority' => 1],
+				'groupNames' => ['Admins'],
+				'showRoutingAction' => true,
+			]],
+		];
+
+		$this->gatewayAdminScreenService->expects($this->once())
+			->method('build')
+			->with($this->actor, 200)
+			->willReturn($screen);
+
+		$response = $this->controller->getScreen();
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame($screen, $response->getData());
+	}
+
+	/**
+	 * @param list<FieldDefinition>|null $fields
+	 */
+	private function makeGatewayMock(string $id, ?array $fields = null): IGateway&MockObject {
 		$settings = new Settings(
 			name: ucfirst($id),
 			id: $id,
-			fields: [new FieldDefinition('url', 'API URL')],
+			fields: $fields ?? [new FieldDefinition('url', 'API URL')],
 		);
 		$mock = $this->createMock(IGateway::class);
 		$mock->method('getProviderId')->willReturn($id);
@@ -69,11 +172,14 @@ class AdminGatewayControllerTest extends TestCase {
 		return $mock;
 	}
 
-	private function makeInteractiveGatewayMock(string $id): IGateway&IInteractiveSetupGateway&MockObject {
+	/**
+	 * @param list<FieldDefinition>|null $fields
+	 */
+	private function makeInteractiveGatewayMock(string $id, ?array $fields = null): IGateway&IInteractiveSetupGateway&MockObject {
 		$settings = new Settings(
 			name: ucfirst($id),
 			id: $id,
-			fields: [new FieldDefinition('url', 'API URL')],
+			fields: $fields ?? [new FieldDefinition('url', 'API URL')],
 		);
 		/** @var IGateway&IInteractiveSetupGateway&MockObject $mock */
 		$mock = $this->createMockForIntersectionOfInterfaces([IGateway::class, IInteractiveSetupGateway::class]);
@@ -108,9 +214,17 @@ class AdminGatewayControllerTest extends TestCase {
 	}
 
 	public function testListGatewaysReturns200WithData(): void {
-		$this->configService->method('getGatewayList')->willReturn([
-			['id' => 'sms', 'name' => 'SMS', 'instances' => []],
-		]);
+		$this->gatewayCatalogService->expects($this->once())
+			->method('listGateways')
+			->with($this->actor)
+			->willReturn([[
+				'id' => 'sms',
+				'name' => 'Sms',
+				'instructions' => null,
+				'allowMarkdown' => false,
+				'fields' => [],
+				'instances' => [],
+			]]);
 
 		$response = $this->controller->listGateways();
 
@@ -130,6 +244,10 @@ class AdminGatewayControllerTest extends TestCase {
 		$groupB->method('getDisplayName')->willReturn('Alpha');
 
 		$this->groupManager->method('search')->with('', 200, 0)->willReturn([$groupA, $groupB]);
+		$this->gatewayPermissionService->expects($this->once())
+			->method('filterAssignableGroups')
+			->with($this->actor, [$groupA, $groupB])
+			->willReturn([$groupA, $groupB]);
 
 		$response = $this->controller->getGroups();
 
@@ -149,6 +267,10 @@ class AdminGatewayControllerTest extends TestCase {
 			->method('search')
 			->with('team', 500, 0)
 			->willReturn([$group]);
+		$this->gatewayPermissionService->expects($this->once())
+			->method('filterAssignableGroups')
+			->with($this->actor, [$group])
+			->willReturn([$group]);
 
 		$response = $this->controller->getGroups('team', 1000);
 
@@ -158,11 +280,37 @@ class AdminGatewayControllerTest extends TestCase {
 		], $response->getData());
 	}
 
+	public function testGetGroupsFiltersAssignableGroupsForDelegatedActorScope(): void {
+		$groupA = $this->createMock(IGroup::class);
+		$groupA->method('getGID')->willReturn('admins');
+		$groupA->method('getDisplayName')->willReturn('Admins');
+
+		$groupB = $this->createMock(IGroup::class);
+		$groupB->method('getGID')->willReturn('alpha');
+		$groupB->method('getDisplayName')->willReturn('Alpha');
+
+		$this->groupManager->expects($this->once())
+			->method('search')
+			->with('', 200, 0)
+			->willReturn([$groupA, $groupB]);
+		$this->gatewayPermissionService->expects($this->once())
+			->method('filterAssignableGroups')
+			->with($this->actor, [$groupA, $groupB])
+			->willReturn([$groupB]);
+
+		$response = $this->controller->getGroups();
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame([
+			['id' => 'alpha', 'displayName' => 'Alpha'],
+		], $response->getData());
+	}
+
 	public function testCreateInstanceReturns201OnSuccess(): void {
 		$gateway = $this->makeGatewayMock('telegram');
 		$this->gatewayFactory->method('get')->with('telegram')->willReturn($gateway);
 		$this->configService->method('createInstance')
-			->with($gateway, 'Prod', ['url' => 'https://example.com'], [], 0)
+			->with($gateway, 'Prod', ['url' => 'https://example.com'], [], 0, 'admin-user')
 			->willReturn(['id' => 'abc123', 'label' => 'Prod', 'default' => true, 'createdAt' => '2026-01-01T00:00:00+00:00', 'config' => ['url' => 'https://example.com'], 'isComplete' => true]);
 
 		$response = $this->controller->createInstance('telegram', 'Prod', ['url' => 'https://example.com']);
@@ -179,13 +327,71 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
 
+	public function testCreateInstanceReturns403WhenPermissionServiceRejectsGroupScope(): void {
+		$gateway = $this->makeGatewayMock('telegram');
+		$this->gatewayFactory->method('get')->with('telegram')->willReturn($gateway);
+		$this->gatewayPermissionService->expects($this->once())
+			->method('assertCanCreateInstanceForGroups')
+			->willThrowException(new GatewayPermissionDeniedException('Scope denied'));
+
+		$response = $this->controller->createInstance('telegram', 'Prod', ['url' => 'https://example.com'], ['admins']);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('Scope denied', $response->getData()['message']);
+	}
+
+	public function testCreateInstanceAllowsDelegatedActorToWriteDelegatedFields(): void {
+		$this->resolvedViewScope = GatewayViewScope::DELEGATED;
+		$gateway = $this->makeGatewayMock('signal', [
+			new FieldDefinition(field: 'url', prompt: 'Gateway URL', exposure: FieldExposure::ADMIN),
+			new FieldDefinition(field: 'account', prompt: 'Signal account', exposure: FieldExposure::DELEGATED),
+		]);
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+		$this->configService->expects($this->once())
+			->method('createInstance')
+			->with($gateway, 'Team A', ['account' => '+5511999999999'], ['team-a'], 0, 'admin-user')
+			->willReturn([
+				'id' => 'delegated-1',
+				'label' => 'Team A',
+				'default' => true,
+				'createdAt' => '2026-01-01T00:00:00+00:00',
+				'config' => ['account' => '+5511999999999'],
+				'isComplete' => true,
+				'groupIds' => ['team-a'],
+				'priority' => 0,
+			]);
+
+		$response = $this->controller->createInstance('signal', 'Team A', ['account' => '+5511999999999'], ['team-a']);
+
+		$this->assertSame(Http::STATUS_CREATED, $response->getStatus());
+		$this->assertSame(['account' => '+5511999999999'], $response->getData()['config']);
+	}
+
+	public function testCreateInstanceReturns403WhenDelegatedActorWritesAdminOnlyFields(): void {
+		$this->resolvedViewScope = GatewayViewScope::DELEGATED;
+		$gateway = $this->makeGatewayMock('signal', [
+			new FieldDefinition(field: 'url', prompt: 'Gateway URL', exposure: FieldExposure::ADMIN),
+			new FieldDefinition(field: 'account', prompt: 'Signal account', exposure: FieldExposure::DELEGATED),
+		]);
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+		$this->configService->expects($this->never())->method('createInstance');
+
+		$response = $this->controller->createInstance('signal', 'Team A', [
+			'url' => 'https://signal.example.com',
+			'account' => '+5511999999999',
+		], ['team-a']);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertStringContainsString('url', (string)$response->getData()['message']);
+	}
+
 	public function testCreateInstanceKeepsWhatsAppCatalogGatewayWhenProviderIsGoWhatsApp(): void {
 		$whatsAppGateway = $this->makeCatalogGatewayMock('whatsapp', 'provider', ['whatsapp', 'gowhatsapp']);
 		$this->gatewayFactory->method('get')->willReturnMap([
 			['whatsapp', $whatsAppGateway],
 		]);
 		$this->configService->method('createInstance')
-			->with($whatsAppGateway, 'Prod', ['provider' => 'gowhatsapp', 'base_url' => 'https://wa.example.com'], [], 0)
+			->with($whatsAppGateway, 'Prod', ['provider' => 'gowhatsapp', 'base_url' => 'https://wa.example.com'], [], 0, 'admin-user')
 			->willReturn([
 				'id' => 'abc123',
 				'label' => 'Prod',
@@ -207,7 +413,7 @@ class AdminGatewayControllerTest extends TestCase {
 			['whatsapp', $whatsAppGateway],
 		]);
 		$this->configService->method('createInstance')
-			->with($whatsAppGateway, 'Prod', ['base_url' => 'https://wa.example.com'], [], 0)
+			->with($whatsAppGateway, 'Prod', ['base_url' => 'https://wa.example.com'], [], 0, 'admin-user')
 			->willReturn([
 				'id' => 'abc123',
 				'label' => 'Prod',
@@ -231,7 +437,7 @@ class AdminGatewayControllerTest extends TestCase {
 			['telegram_bot', $providerDriver],
 		]);
 		$this->configService->method('createInstance')
-			->with($telegramGateway, 'Prod', ['provider' => 'telegram_bot', 'bot_token' => 'secret'], [], 0)
+			->with($telegramGateway, 'Prod', ['provider' => 'telegram_bot', 'bot_token' => 'secret'], [], 0, 'admin-user')
 			->willReturn([
 				'id' => 'tg123',
 				'label' => 'Prod',
@@ -270,6 +476,27 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
 	}
 
+	public function testGetInstanceReturns403WhenPermissionServiceRejectsView(): void {
+		$gateway = $this->makeGatewayMock('sms');
+		$this->gatewayFactory->method('get')->with('sms')->willReturn($gateway);
+		$this->configService->method('getInstance')->with($gateway, 'def456')->willReturn([
+			'id' => 'def456',
+			'label' => 'Test',
+			'default' => false,
+			'createdAt' => '2026-01-01T00:00:00+00:00',
+			'config' => ['url' => 'https://sms.example.com'],
+			'isComplete' => true,
+		]);
+		$this->gatewayPermissionService->expects($this->once())
+			->method('assertCanViewInstance')
+			->willThrowException(new GatewayPermissionDeniedException('Forbidden'));
+
+		$response = $this->controller->getInstance('sms', 'def456');
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('Forbidden', $response->getData()['message']);
+	}
+
 	public function testGetInstanceResolvesGoWhatsAppPrefixedInstanceId(): void {
 		$whatsAppGateway = $this->makeCatalogGatewayMock('whatsapp', 'provider', ['whatsapp', 'gowhatsapp']);
 		$goGateway = $this->makeGatewayMock('gowhatsapp');
@@ -299,6 +526,57 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 
+	public function testUpdateSmsInstanceUsesChannelGatewayWithProviderConfig(): void {
+		$gateway = $this->makeCatalogGatewayMock('sms', 'provider', ['sms77io', 'smsapi']);
+		$this->gatewayFactory->method('get')->with('sms')->willReturn($gateway);
+
+		$existing = [
+			'id' => 'abc',
+			'label' => 'Seven',
+			'default' => true,
+			'createdAt' => '2026-01-01T00:00:00+00:00',
+			'config' => ['provider' => 'sms77io', 'api_key' => 'old-secret'],
+			'isComplete' => true,
+			'groupIds' => [],
+			'priority' => 0,
+		];
+		$updated = [
+			...$existing,
+			'config' => ['provider' => 'sms77io', 'api_key' => 'new-secret'],
+		];
+
+		$this->configService->method('getInstance')->with($gateway, 'abc')->willReturn($existing);
+		$this->configService->expects($this->once())
+			->method('updateInstance')
+			->with($gateway, 'abc', 'Seven', ['provider' => 'sms77io', 'api_key' => 'new-secret'], [], 0)
+			->willReturn($updated);
+
+		$response = $this->controller->updateInstance(
+			'sms',
+			'abc',
+			'Seven',
+			['provider' => 'sms77io', 'api_key' => 'new-secret'],
+		);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testUpdateInstanceReturns400WhenRouteResolvesToProviderDriver(): void {
+		$this->gatewayFactory->method('get')->with('sms77io')->willReturn(new \stdClass());
+		$this->configService->expects($this->never())->method('getInstance');
+		$this->configService->expects($this->never())->method('updateInstance');
+
+		$response = $this->controller->updateInstance(
+			'sms77io',
+			'abc',
+			'Seven',
+			['api_key' => 'secret'],
+		);
+
+		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
+		$this->assertSame('Invalid gateway <sms77io>', $response->getData()['message']);
+	}
+
 	public function testUpdateInstanceReturns404WhenNotFound(): void {
 		$gateway = $this->makeGatewayMock('signal');
 		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
@@ -310,36 +588,82 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_NOT_FOUND, $response->getStatus());
 	}
 
-	public function testUpdateInstanceReturns200EvenIfSessionMonitorSyncFails(): void {
-		$gateway = $this->makeGatewayMock('signal');
+	public function testUpdateInstanceReturns403WhenDelegatedActorWritesAdminOnlyFields(): void {
+		$this->resolvedViewScope = GatewayViewScope::DELEGATED;
+		$gateway = $this->makeGatewayMock('signal', [
+			new FieldDefinition(field: 'url', prompt: 'Gateway URL', exposure: FieldExposure::ADMIN),
+			new FieldDefinition(field: 'account', prompt: 'Signal account', exposure: FieldExposure::DELEGATED),
+		]);
 		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
-		$record = ['id' => 'abc', 'label' => 'New', 'default' => true, 'createdAt' => '2026-01-01T00:00:00+00:00', 'config' => ['url' => 'https://signal.example.com'], 'isComplete' => true];
-		$this->configService->method('updateInstance')
-			->with($gateway, 'abc', 'New', ['url' => 'https://signal.example.com'], [], 0)
-			->willReturn($record);
-		$this->gatewayConfigurationSyncService->method('syncAfterConfigurationChange')
-			->willThrowException(new \InvalidArgumentException('Invalid type <gowhatsapp>'));
+		$this->configService->method('getInstance')->with($gateway, 'abc')->willReturn([
+			'id' => 'abc',
+			'label' => 'Team A',
+			'default' => true,
+			'createdAt' => '2026-01-01T00:00:00+00:00',
+			'config' => [
+				'url' => 'https://signal.example.com',
+				'account' => '+5511988887777',
+			],
+			'isComplete' => true,
+			'groupIds' => ['team-a'],
+			'priority' => 10,
+		]);
+		$this->configService->expects($this->never())->method('updateInstance');
 
-		$response = $this->controller->updateInstance('signal', 'abc', 'New', ['url' => 'https://signal.example.com']);
+		$response = $this->controller->updateInstance('signal', 'abc', 'Team A', [
+			'url' => 'https://signal-2.example.com',
+			'account' => '+5511999999999',
+		], ['team-a'], 10);
 
-		$this->assertSame(Http::STATUS_OK, $response->getStatus());
-		$this->assertSame('abc', $response->getData()['id']);
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertStringContainsString('url', (string)$response->getData()['message']);
 	}
 
 	public function testDeleteInstanceReturns200OnSuccess(): void {
 		$gateway = $this->makeGatewayMock('xmpp');
 		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
-		$this->configService->expects($this->once())->method('deleteInstance')->with($gateway, 'ghi789');
+		$this->gatewayRemovalService->expects($this->once())->method('deleteInstance')->with($this->actor, $gateway, 'ghi789', false);
 
 		$response = $this->controller->deleteInstance('xmpp', 'ghi789');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 
+	public function testDeletingTheLastInstanceNeedsExplicitPurge(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->gatewayRemovalService->method('deleteInstance')->willThrowException(new GatewayPurgeConfirmationRequiredException());
+
+		$response = $this->controller->deleteInstance('xmpp', 'ghi789');
+
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
+		$this->assertTrue($response->getData()['needsPurge']);
+	}
+
+	public function testDelegatedAdminCannotDeleteTheLastInstance(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->gatewayRemovalService->method('deleteInstance')->willThrowException(new GatewayLastInstancePermissionDeniedException());
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $this->controller->deleteInstance('xmpp', 'ghi789')->getStatus());
+	}
+
+	public function testFailedPurgeIsReportedWithoutExposingTheCause(): void {
+		$gateway = $this->makeGatewayMock('xmpp');
+		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
+		$this->gatewayRemovalService->method('deleteInstance')->willThrowException(new GatewayPurgeException('xmpp', 'configuration', new \RuntimeException('private database details')));
+
+		$response = $this->controller->deleteInstance('xmpp', 'ghi789', true);
+
+		$this->assertSame(Http::STATUS_INTERNAL_SERVER_ERROR, $response->getStatus());
+		$this->assertStringContainsString('occ twofactorauth:gateway:remove xmpp', $response->getData()['message']);
+		$this->assertStringNotContainsString('private database details', $response->getData()['message']);
+	}
+
 	public function testDeleteInstanceReturns404WhenNotFound(): void {
 		$gateway = $this->makeGatewayMock('xmpp');
 		$this->gatewayFactory->method('get')->with('xmpp')->willReturn($gateway);
-		$this->configService->method('deleteInstance')
+		$this->gatewayRemovalService->method('deleteInstance')
 			->willThrowException(new GatewayInstanceNotFoundException('xmpp', 'notfound'));
 
 		$response = $this->controller->deleteInstance('xmpp', 'notfound');
@@ -376,13 +700,31 @@ class AdminGatewayControllerTest extends TestCase {
 			'config' => ['url' => 'https://t.example.com'], 'isComplete' => true,
 		];
 		$this->configService->method('getInstance')->with($gateway, 'abc')->willReturn($record);
-		$gateway->expects($this->once())->method('send')->with('+1234567890', 'Test');
+		$gateway->expects($this->once())->method('send')->with('+1234567890', 'Two Factor Gateway test message');
 
 		$response = $this->controller->testInstance('telegram', 'abc', '+1234567890');
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertTrue($response->getData()['success']);
 		$this->assertArrayNotHasKey('accountInfo', $response->getData());
+	}
+
+	public function testTestInstanceUsesOtpPayloadForBusinessGateway(): void {
+		/** @var IGateway&ITestMessageProvider&MockObject $gateway */
+		$gateway = $this->createMockForIntersectionOfInterfaces([IGateway::class, ITestMessageProvider::class]);
+		$gateway->method('getProviderId')->willReturn('whatsapp');
+		$gateway->method('getSettings')->willReturn(new Settings(name: 'WhatsApp', id: 'whatsapp', fields: []));
+		$this->gatewayFactory->method('get')->with('whatsapp')->willReturn($gateway);
+		$this->configService->method('getInstance')->with($gateway, 'abc')->willReturn([
+			'id' => 'abc', 'label' => 'OTP', 'default' => true, 'createdAt' => '2026-01-01T00:00:00+00:00',
+			'config' => ['provider' => 'whatsappbusiness'], 'isComplete' => true,
+		]);
+		$gateway->expects($this->once())->method('createTestMessage')->willReturn([
+			'message' => '123456', 'extra' => ['code' => '123456'],
+		]);
+		$gateway->expects($this->once())->method('send')->with('+5511999990000', '123456', ['code' => '123456']);
+		$response = $this->controller->testInstance('whatsapp', 'abc', '+5511999990000');
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 
 	public function testTestInstanceIncludesAccountInfoWhenEnricherReturnsData(): void {
@@ -514,7 +856,7 @@ class AdminGatewayControllerTest extends TestCase {
 		];
 		$this->configService->method('getInstance')->with($gateway, 'abc')->willReturn($record);
 		$gateway->expects($this->once())->method('normalizeTestIdentifier')->with('vitormattos')->willReturn('@vitormattos');
-		$gateway->expects($this->once())->method('send')->with('@vitormattos', 'Test');
+		$gateway->expects($this->once())->method('send')->with('@vitormattos', 'Two Factor Gateway test message');
 
 		$response = $this->controller->testInstance('telegram', 'abc', 'vitormattos');
 
@@ -539,7 +881,7 @@ class AdminGatewayControllerTest extends TestCase {
 		];
 		$this->configService->method('getInstance')->with($gateway, 'abc')->willReturn($record);
 		$gateway->expects($this->once())->method('normalizeTestIdentifier')->with('-1001234567890')->willReturn('-1001234567890');
-		$gateway->expects($this->once())->method('send')->with('-1001234567890', 'Test');
+		$gateway->expects($this->once())->method('send')->with('-1001234567890', 'Two Factor Gateway test message');
 
 		$response = $this->controller->testInstance('telegram', 'abc', '-1001234567890');
 
@@ -567,6 +909,21 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_BAD_REQUEST, $response->getStatus());
 	}
 
+	public function testStartInteractiveSetupReturns403WhenDelegatedActorSuppliesAdminOnlySetupField(): void {
+		$gateway = $this->makeInteractiveGatewayMock('signal', [
+			new FieldDefinition(field: 'url', prompt: 'Gateway URL', exposure: FieldExposure::ADMIN),
+			new FieldDefinition(field: 'account', prompt: 'Signal account', exposure: FieldExposure::DELEGATED),
+		]);
+		$this->resolvedViewScope = GatewayViewScope::DELEGATED;
+		$gateway->expects($this->never())->method('interactiveSetupStart');
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+
+		$response = $this->controller->startInteractiveSetup('signal', ['url' => 'http://signal.internal']);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertStringContainsString('url', (string)$response->getData()['message']);
+	}
+
 	public function testStartInteractiveSetupReturns200ForInteractiveGateway(): void {
 		$gateway = $this->makeInteractiveGatewayMock('gowhatsapp');
 		$gateway->method('interactiveSetupStart')->with(['base_url' => 'https://wa.example.com'])->willReturn([
@@ -574,6 +931,9 @@ class AdminGatewayControllerTest extends TestCase {
 			'sessionId' => 'abc',
 			'step' => 'phone',
 		]);
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('claim')
+			->with($this->actor, 'gowhatsapp', 'abc');
 		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
 
 		$response = $this->controller->startInteractiveSetup('gowhatsapp', ['base_url' => 'https://wa.example.com']);
@@ -584,6 +944,11 @@ class AdminGatewayControllerTest extends TestCase {
 
 	public function testInteractiveSetupStepReturns200ForInteractiveGateway(): void {
 		$gateway = $this->makeInteractiveGatewayMock('gowhatsapp');
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('assertCanAccess')
+			->with($this->actor, 'gowhatsapp', 'session-1');
+		$this->gatewayInteractiveSetupSessionService->expects($this->never())
+			->method('release');
 		$gateway->method('interactiveSetupStep')
 			->with('session-1', 'poll_pairing', [])
 			->willReturn([
@@ -601,6 +966,12 @@ class AdminGatewayControllerTest extends TestCase {
 
 	public function testCancelInteractiveSetupReturns200ForInteractiveGateway(): void {
 		$gateway = $this->makeInteractiveGatewayMock('gowhatsapp');
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('assertCanAccess')
+			->with($this->actor, 'gowhatsapp', 'session-1');
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('release')
+			->with('gowhatsapp', 'session-1');
 		$gateway->method('interactiveSetupCancel')->with('session-1')->willReturn([
 			'status' => 'cancelled',
 		]);
@@ -610,6 +981,67 @@ class AdminGatewayControllerTest extends TestCase {
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame('cancelled', $response->getData()['status']);
+	}
+
+	public function testInteractiveSetupStepReturns403WhenSessionBelongsToAnotherActor(): void {
+		$gateway = $this->makeInteractiveGatewayMock('gowhatsapp');
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('assertCanAccess')
+			->with($this->actor, 'gowhatsapp', 'session-1')
+			->willThrowException(new GatewayPermissionDeniedException('Session denied'));
+		$gateway->expects($this->never())->method('interactiveSetupStep');
+		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
+
+		$response = $this->controller->interactiveSetupStep('gowhatsapp', 'session-1', 'poll_pairing', []);
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('Session denied', $response->getData()['message']);
+	}
+
+	public function testInteractiveSetupStepReleasesSessionWhenGatewayFinishesSetup(): void {
+		$gateway = $this->makeInteractiveGatewayMock('gowhatsapp');
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('assertCanAccess')
+			->with($this->actor, 'gowhatsapp', 'session-1');
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('release')
+			->with('gowhatsapp', 'session-1');
+		$gateway->method('interactiveSetupStep')
+			->with('session-1', 'poll_pairing', [])
+			->willReturn([
+				'status' => 'done',
+			]);
+		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
+
+		$response = $this->controller->interactiveSetupStep('gowhatsapp', 'session-1', 'poll_pairing', []);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+		$this->assertSame('done', $response->getData()['status']);
+	}
+
+	public function testCancelInteractiveSetupReturns403WhenSessionBelongsToAnotherActor(): void {
+		$gateway = $this->makeInteractiveGatewayMock('gowhatsapp');
+		$this->gatewayInteractiveSetupSessionService->expects($this->once())
+			->method('assertCanAccess')
+			->with($this->actor, 'gowhatsapp', 'session-1')
+			->willThrowException(new GatewayPermissionDeniedException('Session denied'));
+		$gateway->expects($this->never())->method('interactiveSetupCancel');
+		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
+
+		$response = $this->controller->cancelInteractiveSetup('gowhatsapp', 'session-1');
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $response->getStatus());
+		$this->assertSame('Session denied', $response->getData()['message']);
+	}
+
+	public function testBusyGatewayRejectsCreateBeforeWriting(): void {
+		$this->gatewayBusy = true;
+		$gateway = $this->makeGatewayMock('signal');
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+		$this->configService->expects($this->never())->method('createInstance');
+		$this->gatewayConfigurationSyncService->expects($this->never())->method('syncAfterConfigurationChange');
+		$response = $this->controller->createInstance('signal', 'Busy');
+		$this->assertSame(Http::STATUS_CONFLICT, $response->getStatus());
 	}
 }
 

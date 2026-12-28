@@ -1,4 +1,5 @@
 { "translations": {
+    "Failed to send message" : "Не ўдалося адправіць паведамленне",
     "WhatsApp verification" : "Спраўджанне WhatsApp",
     "Authenticate via WhatsApp" : "Аўтэнтыфікацыя праз WhatsApp",
     "verification token mismatch" : "несупадзенне токена спраўджвання",
@@ -9,6 +10,7 @@
     "Groups" : "Групы",
     "Saving …" : "Захаванне …",
     "Save" : "Захаваць",
+    "optional" : "неабавязкова",
     "Cancel" : "Скасаваць",
     "Deleting …" : "Выдаленне …",
     "Collapse" : "Згарнуць",
@@ -18,6 +20,8 @@
     "Phone number" : "Нумар тэлефона",
     "Back" : "Назад",
     "Continue" : "Працягнуць",
+    "Template" : "Шаблон",
+    "Language" : "Мова",
     "Retry" : "Паўтарыць спробу",
     "Enable" : "Уключыць",
     "Verify" : "Спраўдзіць",

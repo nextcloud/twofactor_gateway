@@ -68,6 +68,21 @@ abstract class AGateway implements IGateway {
 		return $config;
 	}
 
+	/**
+	 * Read the values collected by cliConfigure() for the instance being saved.
+	 * Catalog gateways may need a different source from their active configuration.
+	 *
+	 * @return array<string, string>
+	 */
+	public function getCliConfiguration(): array {
+		return $this->getConfiguration();
+	}
+
+	/** Forgets the cached settings, e.g. after the SMS driver was changed. */
+	public function resetSettings(): void {
+		$this->settings = null;
+	}
+
 	#[\Override]
 	public function getSettings(): Settings {
 		if ($this->settings !== null) {
@@ -96,12 +111,18 @@ abstract class AGateway implements IGateway {
 	public function remove(?Settings $settings = null): void {
 		if (!is_object($settings)) {
 			$settings = $this->getSettings();
-		} else {
-			$this->settings = $settings;
 		}
-		foreach ($settings->fields as $field) {
-			$method = 'delete' . $this->toCamel($field->field);
-			$this->{$method}();
+		// The field deleters take their keys from $this->settings; a driver's
+		// settings must not stay cached as the gateway's own afterwards.
+		$previous = $this->settings;
+		$this->settings = $settings;
+		try {
+			foreach ($settings->fields as $field) {
+				$method = 'delete' . $this->toCamel($field->field);
+				$this->{$method}();
+			}
+		} finally {
+			$this->settings = $previous;
 		}
 	}
 

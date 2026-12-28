@@ -1,4 +1,6 @@
 { "translations": {
+    "Enabled" : "Yoqilgan",
+    "Disabled" : "Disabled",
     "Edit" : "Tahrirlash",
     "Delete" : "Oʻchirish",
     "Groups" : "Groups",
@@ -10,11 +12,14 @@
     "Close" : "Yopish",
     "Back" : "Orqaga",
     "Continue" : "Davom etish",
+    "Status:" : "Holati:",
+    "Language" : "Language",
     "Retry" : "Qayta urinish",
     "Enable" : "Enable",
     "Verify" : "Verify",
     "Confirm" : "Confirm",
     "Disable" : "Oʻchirish",
+    "Authentication code" : "Autentifikatsiya kodi",
     "Submit" : "Yuborish"
 },"pluralForm" :"nplurals=1; plural=0;"
 }

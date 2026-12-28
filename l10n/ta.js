@@ -1,6 +1,7 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
+    "Disabled" : "Disabled",
     "Edit" : "தொகுக்க",
     "Delete" : "நீக்குக",
     "Groups" : "குழுக்கள்",
@@ -8,6 +9,9 @@ OC.L10N.register(
     "Cancel" : "Cancel",
     "Close" : "மூடுக",
     "Back" : "பின்னுக்கு",
+    "Continue" : "Continue",
+    "Language" : "மொழி",
+    "Retry" : "Retry",
     "Enable" : "இயலுமைப்படுத்துக",
     "Disable" : "இயலுமைப்ப"
 },

@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s është kodi juaj i verifikimit të Nextcloud",
     "Enabled" : "E aktivizuar",
     "Disabled" : "I/E çaktivizuar",
     "Edit" : "Përpuno",
@@ -9,6 +8,7 @@ OC.L10N.register(
     "Groups" : "Grupet",
     "Save" : "Ruaje",
     "Label" : "Etiketë",
+    "optional" : "opsionale",
     "Cancel" : "Cancel",
     "Collapse" : "Tkurre",
     "Close" : "Mbylleni",
@@ -16,6 +16,8 @@ OC.L10N.register(
     "Phone number" : "Numri i telefonit",
     "Back" : "Mbrapsht",
     "Continue" : "Vazhdo",
+    "Header" : "Header",
+    "Language" : "Gjuha",
     "Retry" : "Riprovoni",
     "Enable" : "Aktivizoje",
     "Verify" : "Verifiko",

@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s es su código de autenticación de Nextcloud",
     "Enabled" : "Habilitado",
     "Disabled" : "Deshabilitado",
     "Edit" : "Editar",
@@ -14,6 +13,10 @@ OC.L10N.register(
     "Close" : "Cerrar",
     "Device" : "Dispositivo",
     "Phone number" : "Número de teléfono",
+    "Back" : "Atrás",
+    "Continue" : "Continue",
+    "Header" : "Encabezado",
+    "Language" : "Idioma",
     "Retry" : "Reintentar",
     "Verify" : "Verificar",
     "Confirm" : "Confirmar",

@@ -3,6 +3,10 @@
   - SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 <template>
+	<!--
+	  Requests closing the modal without persisting changes.
+	  @event close
+	-->
 	<NcModal
 		:name="modalTitle"
 		:show="show"
@@ -21,9 +25,9 @@
 					:options="gatewayOptions"
 					:placeholder="t('twofactor_gateway', 'Select a provider\u00A0…')"
 					label="label"
-					track-by="value"
+					trackBy="value"
 					:reduce="selectOptionValue"
-					@update:model-value="onGatewayChange" />
+					@update:modelValue="onGatewayChange" />
 			</div>
 
 			<div v-if="!instanceId && selectedGatewayId && !wizardPanelActive" class="modal-divider" />
@@ -37,9 +41,9 @@
 					:options="providerCatalogOptions"
 					:placeholder="t('twofactor_gateway', 'Select an option\u00A0…')"
 					label="label"
-					track-by="value"
+					trackBy="value"
 					:reduce="selectOptionValue"
-					@update:model-value="onProviderCatalogChange" />
+					@update:modelValue="onProviderCatalogChange" />
 			</div>
 
 			<!-- Label (hidden when wizard session is active to keep focus on wizard steps) -->
@@ -51,7 +55,26 @@
 					:placeholder="t('twofactor_gateway', 'e.g. Production, Client A\u00A0…')"
 					:required="true"
 					:error="!!errors.label"
-					:helper-text="errors.label ?? ''" />
+					:helperText="errors.label ?? ''" />
+			</div>
+
+			<div v-if="!isEditing && canRenderProviderFields && !wizardPanelActive && groups.length > 0" class="modal-field">
+				<label for="instance-groups-select">{{ t('twofactor_gateway', 'Groups') }}</label>
+				<!-- TRANSLATORS "\u00A0" keeps the ellipsis attached to the previous word and avoids awkward line breaks. -->
+				<NcSelect
+					inputId="instance-groups-select"
+					v-model="selectedGroups"
+					:options="groups"
+					:placeholder="t('twofactor_gateway', 'Restrict to groups\u00A0…')"
+					label="displayName"
+					trackBy="id"
+					:noWrap="false"
+					:multiple="true"
+					:keepOpen="true"
+					:deselectFromDropdown="true" />
+				<small class="modal-help-text">
+					{{ t('twofactor_gateway', 'Choose the initial group scope for this instance. Delegated admins must select at least one managed group.') }}
+				</small>
 			</div>
 
 			<!-- Dynamic gateway fields (hidden in wizard-first create mode; collected inside the wizard panel) -->
@@ -67,14 +90,14 @@
 							:placeholder="fieldPlaceholder(field)"
 							:required="!field.optional"
 							:error="!!errors[field.field]"
-							:helper-text="errors[field.field] ?? ''" />
+							:helperText="errors[field.field] ?? ''" />
 						<small v-if="!errors[field.field] && field.helper" class="modal-field-helper">{{ field.helper }}</small>
 					</template>
 					<template v-else-if="field.type === 'boolean'">
 						<div class="modal-switch-field">
 							<NcCheckboxRadioSwitch
 								type="switch"
-								:model-value="booleanFieldValue(field)"
+								:modelValue="booleanFieldValue(field)"
 								@update:modelValue="onBooleanFieldChange(field, $event)">
 								{{ field.prompt + (field.optional ? ' (' + t('twofactor_gateway', 'optional') + ')' : '') }}
 							</NcCheckboxRadioSwitch>
@@ -84,12 +107,12 @@
 					</template>
 					<template v-else-if="field.type === 'integer'">
 						<NcTextField
-							:model-value="integerFieldValue(field)"
+							:modelValue="integerFieldValue(field)"
 							:label="field.prompt + (field.optional ? ' (' + t('twofactor_gateway', 'optional') + ')' : '')"
 							:placeholder="fieldPlaceholder(field)"
 							:required="!field.optional"
 							:error="!!errors[field.field]"
-							:helper-text="errors[field.field] ?? ''"
+							:helperText="errors[field.field] ?? ''"
 							@update:modelValue="onIntegerFieldChange(field, $event)" />
 						<small v-if="!errors[field.field] && field.helper" class="modal-field-helper">{{ field.helper }}</small>
 					</template>
@@ -100,7 +123,7 @@
 							:placeholder="fieldPlaceholder(field)"
 							:required="!field.optional"
 							:error="!!errors[field.field]"
-							:helper-text="errors[field.field] ?? ''" />
+							:helperText="errors[field.field] ?? ''" />
 						<small v-if="!errors[field.field] && field.helper" class="modal-field-helper">{{ field.helper }}</small>
 					</template>
 				</div>
@@ -109,13 +132,13 @@
 			<component
 				:is="gatewaySetupPanel"
 				v-if="gatewaySetupPanel"
-				:gateway-id="resolvedGatewayId"
-				:provider-id="selectedProviderId"
+				:gatewayId="resolvedGatewayId"
+				:providerId="selectedProviderId"
 				:config="form.config"
-				:can-start="canStartGuidedSetup"
-				@merge-config="mergeConfigFromSetup"
-				@setup-completed="onGuidedSetupCompleted"
-				@update:wizard-active="wizardPanelActive = $event" />
+				:canStart="canStartGuidedSetup"
+				@mergeConfig="mergeConfigFromSetup"
+				@setupCompleted="onGuidedSetupCompleted"
+				@update:wizardActive="wizardPanelActive = $event" />
 
 			<!-- Instructions -->
 			<div v-if="currentInstructions" class="modal-instructions">
@@ -129,7 +152,7 @@
 				</NcButton>
 				<NcButton
 					v-if="shouldShowSaveButton"
-					type="primary"
+					variant="primary"
 					:disabled="saving || !canSave"
 					@click="save">
 					<template #icon>
@@ -141,6 +164,134 @@
 		</div>
 	</NcModal>
 </template>
+
+<docs>
+
+Create/edit workflow modal for stable gateway instance configuration.
+
+This component emits a normalized save payload instead of persisting changes by itself. It is a good fit when the consumer can provide gateway catalog data and handle the final mutation in the parent app.
+
+Non-primitive types used here — especially `GatewayInfo`, `GatewayGroup` and `FieldDefinition` — are documented centrally in [`Shared frontend types`](#/Shared%20frontend%20types).
+
+### Standard emitted payload
+
+When the user saves, the modal emits the following normalized payload shape:
+
+```ts
+{
+	gatewayId: string
+	instanceId: string
+	label: string
+	config: Record<string, string>
+	groupIds?: string[]
+}
+```
+
+- `instanceId` is the existing instance id while editing, or `''` when creating.
+- `groupIds` is only emitted during creation, because routing edits are handled by `GatewayRoutingModal`.
+
+### Preview
+
+```vue
+<template>
+	<div class="demo-shell">
+		<p class="demo-note">
+			This preview uses a fixed demo gateway with text, secret, boolean and integer fields.
+		</p>
+		<button class="demo-open-button" type="button" @click="showModal = true">
+			Reopen modal preview
+		</button>
+		<GatewayInstanceModal
+			:show="showModal"
+			:gateways="gateways"
+			:groups="groups"
+			gateway-id="acme_sms"
+			:initialConfig="initialConfig"
+			:initial-group-ids="['support']"
+			@close="showModal = false"
+			@saved="onSaved" />
+		<div v-if="savedPayload" class="demo-result">
+			<strong>Last emitted payload</strong>
+			<pre>{{ serializedPayload }}</pre>
+		</div>
+	</div>
+</template>
+
+<script>
+import { GatewayInstanceModal } from '@lib/twofactor-gateway/components/gatewayInstanceModal'
+import { cloneGatewayById, cloneStyleguideGroups } from '../styleguide/mocks/data'
+
+export default {
+	components: {
+		GatewayInstanceModal,
+	},
+	data() {
+		return {
+			showModal: false,
+			gateways: [cloneGatewayById('acme_sms')],
+			groups: cloneStyleguideGroups(),
+			initialConfig: {
+				sender_id: 'Preview Sender',
+				api_token: 'demo-token',
+				sandbox_mode: '1',
+				request_timeout: '20',
+			},
+			savedPayload: null,
+		}
+	},
+	computed: {
+		serializedPayload() {
+			return JSON.stringify(this.savedPayload, null, 2)
+		},
+	},
+	methods: {
+		onSaved(payload) {
+			this.savedPayload = payload
+			this.showModal = false
+		},
+	},
+}
+</script>
+
+<style scoped>
+.demo-shell {
+	display: grid;
+	gap: 1rem;
+}
+
+.demo-note {
+	margin: 0;
+	color: var(--color-text-maxcontrast);
+}
+
+.demo-open-button {
+	width: fit-content;
+	padding: 0.65rem 0.9rem;
+	border: 1px solid var(--color-border-dark);
+	border-radius: var(--border-radius-element);
+	background: var(--color-main-background);
+	color: var(--color-main-text);
+	cursor: pointer;
+}
+
+.demo-result {
+	padding: 1rem;
+	border: 1px solid var(--color-border);
+	border-radius: var(--border-radius-large);
+	background: var(--color-background-dark);
+	color: var(--color-text-maxcontrast);
+}
+
+pre {
+	margin: 0.75rem 0 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font-size: 0.85rem;
+}
+</style>
+```
+
+</docs>
 
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
@@ -154,8 +305,24 @@ import NcPasswordField from '@nextcloud/vue/components/NcPasswordField'
 import NcCheckboxRadioSwitch from '@nextcloud/vue/components/NcCheckboxRadioSwitch'
 import { t } from '@nextcloud/l10n'
 import { resolveGatewaySetupPanel } from './providers/registry'
-import type { FieldDefinition, GatewayInfo } from '../services/adminGatewayApi.ts'
+import {
+	canUseGuidedSetupPanel,
+	computeCatalogSelectionState,
+	normalizeProviderCatalog,
+	resolveCurrentFields,
+	resolveEffectiveCatalogProviderId,
+	resolveFieldsToValidate,
+	resolveGatewayId,
+	resolveVisibleFields,
+	validateGatewayInstanceForm,
+	type FieldDefinition,
+	type GatewayGroup,
+	type GatewayInfo,
+} from '@lib/twofactor-gateway'
 
+/**
+ * Create/edit modal for stable gateway instance configuration, including provider catalog selection and guided setup support.
+ */
 export default defineComponent({
 	name: 'GatewayInstanceModal',
 	components: {
@@ -169,12 +336,40 @@ export default defineComponent({
 	},
 
 	props: {
+		/**
+		 * Controls whether the modal is visible.
+		 */
 		show: { type: Boolean, default: false },
+		/**
+		 * Stable gateway catalog available for selection or editing.
+		 * See [Shared frontend types](#/Shared%20frontend%20types) → `GatewayInfo`.
+		 */
 		gateways: { type: Array as PropType<GatewayInfo[]>, required: true },
+		/**
+		 * Selected gateway id when the parent wants to preselect or lock a gateway.
+		 */
 		gatewayId: { type: String, default: '' },
+		/**
+		 * Existing instance id when editing an already persisted gateway instance.
+		 */
 		instanceId: { type: String, default: '' },
+		/**
+		 * Initial label value shown in the form.
+		 */
 		initialLabel: { type: String, default: '' },
+		/**
+		 * Initial configuration payload used to prefill editable fields.
+		 */
 		initialConfig: { type: Object as PropType<Record<string, string>>, default: () => ({}) },
+		/**
+		 * Available groups for initial routing scope selection when creating an instance.
+		 * See [Shared frontend types](#/Shared%20frontend%20types) → `GatewayGroup`.
+		 */
+		groups: { type: Array as PropType<GatewayGroup[]>, default: () => [] },
+		/**
+		 * Initial group ids selected by the parent for the instance.
+		 */
+		initialGroupIds: { type: Array as PropType<string[]>, default: () => [] },
 	},
 
 	emits: ['close', 'saved'],
@@ -190,6 +385,7 @@ export default defineComponent({
 			selectedCatalogProviderId: '',
 			wizardPanelActive: false,
 			guidedSetupReadyToSave: false,
+			selectedGroups: this.groups.filter((group) => this.initialGroupIds.includes(group.id)) as GatewayGroup[],
 			form: {
 				label: this.initialLabel,
 				config: { ...this.initialConfig } as Record<string, string>,
@@ -214,49 +410,14 @@ export default defineComponent({
 		},
 
 		resolvedGatewayId(): string {
-			if (this.gatewayId) {
-				return this.gatewayId
-			}
-			if (this.selectedGatewayId) {
-				return this.selectedGatewayId
-			}
-
-			if (!this.isEditing) {
-				return ''
-			}
-
-			const hints: string[] = []
-			const providerFromConfig = (this.form.config.provider ?? '').trim()
-			if (providerFromConfig !== '') {
-				hints.push(providerFromConfig)
-			}
-
-			if (this.instanceId.includes(':')) {
-				const fromPrefix = this.instanceId.split(':', 1)[0].trim()
-				if (fromPrefix !== '') {
-					hints.push(fromPrefix)
-				}
-			}
-
-			for (const hint of hints) {
-				const direct = this.gateways.find((gateway) => gateway.id === hint)
-				if (direct) {
-					return direct.id
-				}
-
-				const parent = this.gateways.find((gateway) =>
-					(gateway.providerCatalog ?? []).some((provider) => provider.id === hint),
-				)
-				if (parent) {
-					return parent.id
-				}
-			}
-
-			if (this.isEditing && this.gateways.length > 0) {
-				return this.gateways[0].id
-			}
-
-			return ''
+			return resolveGatewayId({
+				gatewayId: this.gatewayId,
+				selectedGatewayId: this.selectedGatewayId,
+				isEditing: this.isEditing,
+				gateways: this.gateways,
+				config: this.form.config,
+				instanceId: this.instanceId,
+			})
 		},
 
 		selectedGateway(): GatewayInfo | undefined {
@@ -273,32 +434,7 @@ export default defineComponent({
 		},
 
 		normalizedProviderCatalog(): Array<{ id: string; name: string; fields: FieldDefinition[] }> {
-			const rawCatalog = this.selectedGateway?.providerCatalog ?? []
-			const byId = new Map<string, { id: string; name: string; fields: FieldDefinition[] }>()
-			const byLabel = new Set<string>()
-
-			for (const provider of rawCatalog) {
-				if (!provider || typeof provider.id !== 'string' || provider.id.trim() === '') {
-					continue
-				}
-
-				if (byId.has(provider.id)) {
-					continue
-				}
-
-				const normalizedLabel = String(provider.name ?? '').trim().toLowerCase()
-				if (normalizedLabel !== '' && byLabel.has(normalizedLabel)) {
-					continue
-				}
-
-				if (normalizedLabel !== '') {
-					byLabel.add(normalizedLabel)
-				}
-
-				byId.set(provider.id, provider)
-			}
-
-			return Array.from(byId.values())
+			return normalizeProviderCatalog(this.selectedGateway?.providerCatalog)
 		},
 
 		hasProviderCatalog(): boolean {
@@ -325,63 +461,26 @@ export default defineComponent({
 		},
 
 		effectiveCatalogProviderId(): string {
-			if (!this.hasProviderCatalog) {
-				return ''
-			}
-
-			const catalog = this.normalizedProviderCatalog
-			const selected = this.selectedCatalogProviderId.trim()
-			if (selected !== '') {
-				return selected
-			}
-
-			const fromConfig = (this.form.config[this.providerSelectorFieldName] ?? '').trim()
-			if (fromConfig !== '') {
-				return fromConfig
-			}
-
-			if (this.instanceId.includes(':')) {
-				const fromPrefix = this.instanceId.split(':', 1)[0].trim()
-				if (fromPrefix !== '' && catalog.some((provider) => provider.id === fromPrefix)) {
-					return fromPrefix
-				}
-			}
-
-			if (this.isEditing && catalog.length === 1) {
-				return catalog[0].id
-			}
-
-			if (this.isEditing && catalog.length > 0) {
-				return catalog[0].id
-			}
-
-			if (catalog.length === 1) {
-				return catalog[0].id
-			}
-
-			return ''
+			return resolveEffectiveCatalogProviderId({
+				hasProviderCatalog: this.hasProviderCatalog,
+				catalog: this.normalizedProviderCatalog,
+				selectedCatalogProviderId: this.selectedCatalogProviderId,
+				config: this.form.config,
+				providerSelectorFieldName: this.providerSelectorFieldName,
+				instanceId: this.instanceId,
+				isEditing: this.isEditing,
+			})
 		},
 
 		currentFields(): FieldDefinition[] {
-			if (!this.selectedGateway && this.isEditing) {
-				return Object.keys(this.form.config)
-					.filter((fieldName) => fieldName !== 'provider')
-					.map((fieldName) => ({
-						field: fieldName,
-						prompt: fieldName,
-						default: '',
-						optional: true,
-						type: 'text',
-						hidden: false,
-					}))
-					.filter((field) => !field.hidden)
-			}
-
-			if (!this.hasProviderCatalog) {
-				return (this.selectedGateway?.fields ?? []).filter((field) => !field.hidden)
-			}
-			const provider = this.normalizedProviderCatalog.find((item) => item.id === this.effectiveCatalogProviderId)
-			return (provider?.fields ?? []).filter((field) => !field.hidden)
+			return resolveCurrentFields({
+				selectedGateway: this.selectedGateway,
+				isEditing: this.isEditing,
+				config: this.form.config,
+				hasProviderCatalog: this.hasProviderCatalog,
+				catalog: this.normalizedProviderCatalog,
+				effectiveCatalogProviderId: this.effectiveCatalogProviderId,
+			})
 		},
 
 		showWizardFirstFlow(): boolean {
@@ -389,20 +488,11 @@ export default defineComponent({
 		},
 
 		visibleFields(): FieldDefinition[] {
-			if (!this.showWizardFirstFlow) {
-				return this.currentFields
-			}
-
-			const wizardBootstrapFields = new Set(['base_url', 'username', 'password', 'device_name'])
-			return this.currentFields.filter((field) => wizardBootstrapFields.has(field.field))
+			return resolveVisibleFields(this.currentFields, this.showWizardFirstFlow)
 		},
 
 		fieldsToValidate(): FieldDefinition[] {
-			if (this.showWizardFirstFlow) {
-				return []
-			}
-
-			return this.currentFields
+			return resolveFieldsToValidate(this.currentFields, this.showWizardFirstFlow)
 		},
 
 		currentInstructions(): string {
@@ -450,11 +540,15 @@ export default defineComponent({
 		},
 
 		gatewaySetupPanel() {
-			if (this.isEditing) {
+			if (this.isEditing && this.selectedProviderId !== 'whatsappbusiness') {
 				return null
 			}
 
 			if (!this.selectedProviderId) {
+				return null
+			}
+
+			if (!canUseGuidedSetupPanel(this.selectedProviderId, this.currentFields)) {
 				return null
 			}
 
@@ -478,7 +572,14 @@ export default defineComponent({
 		show(val: boolean) {
 			if (!val) {
 				this.guidedSetupReadyToSave = false
+				this.wizardPanelActive = false
 			}
+		},
+		initialGroupIds(value: string[]) {
+			this.selectedGroups = this.groups.filter((group) => value.includes(group.id))
+		},
+		groups() {
+			this.selectedGroups = this.groups.filter((group) => this.initialGroupIds.includes(group.id))
 		},
 		initialLabel(val: string) {
 			this.form.label = val
@@ -541,44 +642,14 @@ export default defineComponent({
 		},
 
 		syncCatalogProviderSelection() {
-			const gateway = this.selectedGateway
-			const catalog = this.normalizedProviderCatalog
-			if (!gateway || catalog.length === 0) {
-				this.selectedCatalogProviderId = ''
-				return
-			}
-
-			const selectorFieldName = gateway.providerSelector?.field ?? 'provider'
-			if (catalog.length === 1) {
-				const onlyProviderId = String(catalog[0]?.id ?? '')
-				this.selectedCatalogProviderId = onlyProviderId
-				this.form.config = {
-					...this.form.config,
-					[selectorFieldName]: onlyProviderId,
-				}
-				return
-			}
-
-			const fromConfig = (this.form.config[selectorFieldName] ?? '').trim()
-			if (fromConfig !== '') {
-				this.selectedCatalogProviderId = fromConfig
-				return
-			}
-
-			// In edit mode catalog child instances are prefixed as "provider:instance".
-			if (this.instanceId.includes(':')) {
-				const prefix = this.instanceId.split(':', 1)[0].trim()
-				if (prefix !== '' && catalog.some((provider) => provider.id === prefix)) {
-					this.selectedCatalogProviderId = prefix
-					this.form.config = {
-						...this.form.config,
-						[selectorFieldName]: prefix,
-					}
-					return
-				}
-			}
-
-			this.selectedCatalogProviderId = ''
+			const state = computeCatalogSelectionState({
+				selectedGateway: this.selectedGateway,
+				catalog: this.normalizedProviderCatalog,
+				config: this.form.config,
+				instanceId: this.instanceId,
+			})
+			this.selectedCatalogProviderId = state.selectedCatalogProviderId
+			this.form.config = state.config
 		},
 
 		onGatewayChange() {
@@ -599,55 +670,17 @@ export default defineComponent({
 		},
 
 		validate(): boolean {
-			this.errors = {}
-			if (!this.form.label.trim()) {
-				this.errors.label = t('twofactor_gateway', 'Label is required.')
-				return false
-			}
-			if (!this.selectedGateway) {
-				return false
-			}
-			if (this.hasProviderCatalog && !this.effectiveCatalogProviderId) {
-				this.errors[this.providerSelectorFieldName] = t('twofactor_gateway', 'Please select a channel/provider.')
-				return false
-			}
-			for (const field of this.fieldsToValidate) {
-				if (this.isEditing && field.type === 'secret' && !this.form.config[field.field]?.trim()) {
-					continue
-				}
-				if (!field.optional && !this.form.config[field.field]?.trim()) {
-					this.errors[field.field] = t('twofactor_gateway', '{field} is required.', { field: field.prompt })
-					continue
-				}
-
-				if (field.type === 'integer') {
-					const value = (this.form.config[field.field] ?? '').trim()
-					if (value === '') {
-						continue
-					}
-
-					if (!/^-?\d+$/.test(value)) {
-						this.errors[field.field] = t('twofactor_gateway', '{field} must be an integer.', { field: field.prompt })
-						continue
-					}
-
-					const numericValue = Number.parseInt(value, 10)
-					if (field.min !== undefined && numericValue < field.min) {
-						this.errors[field.field] = t('twofactor_gateway', '{field} must be at least {min}.', {
-							field: field.prompt,
-							min: field.min,
-						})
-						continue
-					}
-
-					if (field.max !== undefined && numericValue > field.max) {
-						this.errors[field.field] = t('twofactor_gateway', '{field} must be at most {max}.', {
-							field: field.prompt,
-							max: field.max,
-						})
-					}
-				}
-			}
+			this.errors = validateGatewayInstanceForm({
+				label: this.form.label,
+				isEditing: this.isEditing,
+				selectedGateway: this.selectedGateway,
+				hasProviderCatalog: this.hasProviderCatalog,
+				effectiveCatalogProviderId: this.effectiveCatalogProviderId,
+				providerSelectorFieldName: this.providerSelectorFieldName,
+				fieldsToValidate: this.fieldsToValidate,
+				config: this.form.config,
+				t: (text, parameters) => t('twofactor_gateway', text, parameters),
+			})
 			return Object.keys(this.errors).length === 0
 		},
 
@@ -670,12 +703,32 @@ export default defineComponent({
 				if (this.hasProviderCatalog) {
 					config[this.providerSelectorFieldName] = this.effectiveCatalogProviderId
 				}
-				this.$emit('saved', {
+				const payload: {
+					gatewayId: string
+					instanceId: string
+					label: string
+					config: Record<string, string>
+					groupIds?: string[]
+				} = {
 					gatewayId: gwId,
 					instanceId: this.instanceId,
 					label: this.form.label.trim(),
 					config,
-				})
+				}
+				if (!this.isEditing) {
+					payload.groupIds = this.selectedGroups.map((group) => group.id).sort()
+				}
+				/**
+				 * Emits the normalized payload for the parent to persist.
+				 *
+				 * @event saved
+				 * @property {string} gatewayId Stable gateway identifier.
+				 * @property {string} instanceId Existing instance identifier or an empty string when creating.
+				 * @property {string} label User-facing instance label.
+				 * @property {Record<string, string>} config Normalized configuration payload.
+				 * @property {string[]} [groupIds] Initial routing scope selected while creating the instance.
+				 */
+				this.$emit('saved', payload)
 			} finally {
 				this.saving = false
 			}

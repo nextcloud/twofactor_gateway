@@ -77,14 +77,6 @@ export type paths = {
 export type webhooks = Record<string, never>;
 export type components = {
     schemas: {
-        Capabilities: {
-            features: string[];
-            config: Record<string, never>;
-            version: string;
-        };
-        PublicCapabilities: {
-            twofactorgateway?: components["schemas"]["Capabilities"];
-        };
         State: {
             gatewayName: string;
             /** Format: int64 */
@@ -124,7 +116,7 @@ export interface operations {
                     "application/json": components["schemas"]["State"];
                 };
             };
-            /** @description User not found */
+            /** @description User not found or invalid gateway */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -135,7 +127,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Gateway wasn't configured yed */
+            /** @description Gateway wasn't configured yet */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -167,10 +159,10 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["State"];
                 };
             };
-            /** @description User not found */
+            /** @description User not found, invalid gateway or verification failed */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -216,7 +208,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description User not found */
+            /** @description User not found, invalid gateway or verification failed */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -260,7 +252,7 @@ export interface operations {
                     "application/json": Record<string, never>;
                 };
             };
-            /** @description User not found */
+            /** @description User not found, invalid gateway or verification failed */
             400: {
                 headers: {
                     [name: string]: unknown;

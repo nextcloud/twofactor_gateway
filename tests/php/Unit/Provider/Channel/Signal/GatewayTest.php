@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Tests\Unit\Provider\Channel\Signal;
 
 use OCA\TwoFactorGateway\Provider\Channel\Signal\Gateway;
+use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Http\Client\IClient;
@@ -43,6 +44,17 @@ class GatewayTest extends AppTestCase {
 		);
 	}
 
+	public function testCreateSettingsKeepsUrlAdminOnlyAndDelegatesAccountSelection(): void {
+		$settings = $this->gateway->getSettings();
+		$fieldByName = [];
+		foreach ($settings->fields as $field) {
+			$fieldByName[$field->field] = $field;
+		}
+
+		$this->assertSame(FieldExposure::ADMIN->value, $fieldByName['url']->getExposure());
+		$this->assertSame(FieldExposure::DELEGATED->value, $fieldByName['account']->getExposure());
+	}
+
 	public function testSendUsesRecipientsArrayAndNumberForSignalCliRestApiV2(): void {
 		$gateway = $this->gateway->withRuntimeConfig([
 			'url' => 'http://signal.local',
@@ -74,6 +86,45 @@ class GatewayTest extends AppTestCase {
 			->with('http://signal.local/v1/about', ['http_errors' => false])
 			->willReturn($this->createJsonResponse(['versions' => ['v1', 'v2']], 200));
 
+		$gateway->send('+5511888777666', 'code 123');
+	}
+
+	public function testSendAcceptsWrappedSignalCliRestApiV2Response(): void {
+		$gateway = $this->gateway->withRuntimeConfig([
+			'url' => 'http://signal.local',
+			'account' => '+5511999999999',
+		]);
+
+		$this->client->expects($this->exactly(2))
+			->method('post')
+			->willReturnOnConsecutiveCalls(
+				$this->createBodyResponse('{}', 404),
+				$this->createJsonResponse([['timestamp' => 123456]], 201),
+			);
+		$this->client->expects($this->once())
+			->method('get')
+			->willReturn($this->createJsonResponse(['versions' => ['v2']], 200));
+
+		$gateway->send('+5511888777666', 'code 123');
+	}
+
+	public function testSendRejectsWrappedSignalCliRestApiV2ResponseWithoutTimestamp(): void {
+		$gateway = $this->gateway->withRuntimeConfig([
+			'url' => 'http://signal.local',
+			'account' => '+5511999999999',
+		]);
+
+		$this->client->expects($this->exactly(2))
+			->method('post')
+			->willReturnOnConsecutiveCalls(
+				$this->createBodyResponse('{}', 404),
+				$this->createJsonResponse([['error' => 'rejected']], 201),
+			);
+		$this->client->expects($this->once())
+			->method('get')
+			->willReturn($this->createJsonResponse(['versions' => ['v2']], 200));
+
+		$this->expectException(\OCA\TwoFactorGateway\Exception\MessageTransmissionException::class);
 		$gateway->send('+5511888777666', 'code 123');
 	}
 

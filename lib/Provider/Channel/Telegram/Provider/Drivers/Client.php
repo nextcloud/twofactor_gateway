@@ -12,8 +12,10 @@ namespace OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider\Drivers;
 use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Command\FieldQuestionPrompter;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
+use OCA\TwoFactorGateway\PhoneNumberMask;
 use OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider\AProvider;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
+use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Provider\FieldType;
 use OCA\TwoFactorGateway\Provider\Settings;
 use OCP\Files\IAppData;
@@ -59,12 +61,14 @@ class Client extends AProvider {
 					field: 'api_id',
 					prompt: 'Please enter your Telegram api_id:',
 					helper: 'Get one at https://my.telegram.org/apps',
+					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'api_hash',
 					prompt: 'Please enter your Telegram api_hash:',
 					helper: 'Get one at https://my.telegram.org/apps',
 					type: FieldType::SECRET,
+					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'madeline_log_enabled',
@@ -88,7 +92,8 @@ class Client extends AProvider {
 
 	#[\Override]
 	public function send(string $identifier, string $message, array $extra = []): void {
-		$this->logger->debug("sending telegram message to $identifier, message: $message");
+		$maskedIdentifier = PhoneNumberMask::maskIdentifier($identifier);
+		$this->logger->debug('sending telegram message to ' . $maskedIdentifier);
 
 		$this->exportApiCredentials();
 		$output = [];
@@ -108,7 +113,7 @@ class Client extends AProvider {
 			throw new MessageTransmissionException($this->buildUserFacingCliErrorMessage($output));
 		}
 
-		$this->logger->debug("telegram message to chat $identifier sent");
+		$this->logger->debug('telegram message to chat ' . $maskedIdentifier . ' sent');
 	}
 
 	/**

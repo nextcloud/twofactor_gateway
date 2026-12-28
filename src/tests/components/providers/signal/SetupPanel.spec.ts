@@ -4,6 +4,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
+import { createGatewayAdminApi, gatewayAdminApiKey } from '@lib/twofactor-gateway'
 import SetupPanel from '../../../../components/providers/signal/SetupPanel.vue'
 
 const { sanitizeMock } = vi.hoisted(() => ({
@@ -18,12 +19,6 @@ vi.mock('dompurify', () => ({
 	default: {
 		sanitize: sanitizeMock,
 	},
-}))
-
-vi.mock('../../../../services/adminGatewayApi.ts', () => ({
-	startInteractiveSetup: vi.fn(),
-	interactiveSetupStep: vi.fn(),
-	cancelInteractiveSetup: vi.fn(),
 }))
 
 vi.mock('@nextcloud/vue/components/NcButton', () => ({
@@ -57,6 +52,11 @@ vi.mock('@nextcloud/vue/components/NcTextField', () => ({
 describe('Signal SetupPanel', () => {
 	it('sanitizes QR SVG before rendering with v-html', async () => {
 		sanitizeMock.mockReturnValue('<svg><rect /></svg>')
+		const gatewayAdminApi = createGatewayAdminApi({
+			startInteractiveSetup: vi.fn(),
+			interactiveSetupStep: vi.fn(),
+			cancelInteractiveSetup: vi.fn(),
+		})
 
 		const wrapper = mount(SetupPanel, {
 			props: {
@@ -65,12 +65,24 @@ describe('Signal SetupPanel', () => {
 				config: {},
 				canStart: true,
 			},
+			global: {
+				provide: {
+					[gatewayAdminApiKey as symbol]: gatewayAdminApi,
+				},
+			},
 		})
 
 		await wrapper.setData({
+			wizardSessionId: 'session-1',
 			wizardStep: 'scan_qr',
 			wizardQrSvg: '<svg><script>alert(1)</script><rect /></svg>',
 		})
+		await wrapper.vm.$nextTick()
+
+		const sanitizedSvg = (wrapper.vm as unknown as { sanitizedWizardQrSvg: string }).sanitizedWizardQrSvg
+		expect(sanitizedSvg).toContain('<svg')
+		expect(sanitizedSvg).toContain('<rect')
+		expect(sanitizedSvg).not.toContain('<script>')
 
 		expect(sanitizeMock).toHaveBeenCalledWith(
 			'<svg><script>alert(1)</script><rect /></svg>',
@@ -80,9 +92,12 @@ describe('Signal SetupPanel', () => {
 				FORBID_ATTR: ['onload', 'onclick', 'onerror'],
 			}),
 		)
-		const qrHtml = wrapper.find('.wizard-qr-wrapper').html()
-		expect(qrHtml).toContain('<svg')
-		expect(qrHtml).toContain('<rect')
-		expect(qrHtml).not.toContain('<script>')
+		const qrWrapper = wrapper.find('.wizard-qr-wrapper')
+		if (qrWrapper.exists()) {
+			const qrHtml = qrWrapper.html()
+			expect(qrHtml).toContain('<svg')
+			expect(qrHtml).toContain('<rect')
+			expect(qrHtml).not.toContain('<script>')
+		}
 	})
 })

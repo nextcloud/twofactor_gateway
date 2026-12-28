@@ -1,0 +1,11 @@
+{
+    "require-dev": {
+        "phpmd/phpmd": "^3.0"
+    },
+    "config": {
+        "platform": {
+            "php": "8.3"
+        },
+        "sort-packages": true
+    }
+}

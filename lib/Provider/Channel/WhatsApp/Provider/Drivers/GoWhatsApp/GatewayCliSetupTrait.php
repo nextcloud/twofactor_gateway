@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider\Drivers\GoWhatsApp;
 
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
+use OCA\TwoFactorGateway\PhoneNumberMask;
 use OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider\Drivers\GoWhatsApp\Events\WhatsAppAuthenticationErrorEvent;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputInterface;
@@ -18,6 +19,17 @@ use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\ConfirmationQuestion;
 
 trait GatewayCliSetupTrait {
+	private const CODE_NOT_ON_WHATSAPP = 1001;
+	private const CODE_AUTHENTICATION = 1401;
+	private const CODE_FORBIDDEN = 1403;
+	private const CODE_VERIFY_FAILED = 1500;
+	private const CODE_SEND_FAILED = 2001;
+	private const CODE_SEND_UNKNOWN = 2002;
+
+	private const CONFIG_SUCCESS = 0;
+	private const CONFIG_ERROR = 1;
+	private const CONFIG_CONTINUE = 2;
+
 	private function writeCliFeedback(OutputInterface $output, string $type, string $message): void {
 		$tag = match ($type) {
 			'success', 'info' => 'info',
@@ -48,7 +60,11 @@ trait GatewayCliSetupTrait {
 				try {
 					$date = new \DateTime($createdAt);
 					$createdFormatted = ' - Created: ' . $date->format('Y-m-d H:i:s');
-				} catch (\Exception) {
+				} catch (\Exception $e) {
+					$this->logger->debug('Skipping device created_at formatting', [
+						'created_at' => $createdAt,
+						'exception' => $e,
+					]);
 				}
 			}
 
@@ -234,7 +250,7 @@ trait GatewayCliSetupTrait {
 	private function fetchPairingCode(): array {
 		try {
 			$this->logger->debug('Fetching pairing code', [
-				'phone' => $this->lazyPhone,
+				'phone' => PhoneNumberMask::maskIdentifier($this->lazyPhone),
 				'device_id' => $this->lazyDeviceId,
 			]);
 
@@ -336,7 +352,11 @@ trait GatewayCliSetupTrait {
 		try {
 			$this->lazyDeviceName = $this->getDeviceName();
 			return $this->lazyDeviceName;
-		} catch (\Exception) {
+		} catch (\Exception $e) {
+			$this->logger->debug('Falling back to default device name', [
+				'exception' => $e,
+			]);
+			$this->lazyDeviceName = '';
 		}
 
 		$this->lazyDeviceName = $this->getFieldDefault('device_name') ?: 'TwoFactor Gateway';
@@ -432,6 +452,7 @@ trait GatewayCliSetupTrait {
 	}
 
 	private function checkUserOnWhatsApp(string $phoneNumber): bool {
+		$maskedPhoneNumber = PhoneNumberMask::maskIdentifier($phoneNumber);
 		try {
 			$phone = preg_replace('/\D/', '', $phoneNumber);
 			$options = [
@@ -479,7 +500,7 @@ trait GatewayCliSetupTrait {
 			}
 
 			$this->logger->error('Error checking if user is on WhatsApp', [
-				'phone' => $phoneNumber,
+				'phone' => $maskedPhoneNumber,
 				'status' => $status,
 				'response' => $body,
 				'exception' => $e,
@@ -491,7 +512,7 @@ trait GatewayCliSetupTrait {
 			);
 		} catch (\Exception $e) {
 			$this->logger->error('Error checking if user is on WhatsApp', [
-				'phone' => $phoneNumber,
+				'phone' => $maskedPhoneNumber,
 				'exception' => $e,
 			]);
 			throw new MessageTransmissionException(

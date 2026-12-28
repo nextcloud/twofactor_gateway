@@ -1,5 +1,6 @@
 { "translations": {
     "Enabled" : "Activate",
+    "Disabled" : "Disabled",
     "Edit" : "Modificar",
     "Delete" : "Deler",
     "Groups" : "Gruppos",
@@ -9,8 +10,13 @@
     "Close" : "Clauder",
     "Device" : "Dispositivo",
     "Phone number" : "Numero de telephono",
+    "Back" : "Retro",
+    "Continue" : "Continue",
+    "Language" : "Lingua",
+    "Retry" : "Retry",
     "Confirm" : "Confirmar",
     "Disable" : "Disactivar",
-    "Authentication code" : "Codice de authentication"
+    "Authentication code" : "Codice de authentication",
+    "Submit" : "Submitte"
 },"pluralForm" :"nplurals=2; plural=(n != 1);"
 }

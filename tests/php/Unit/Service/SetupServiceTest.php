@@ -9,23 +9,38 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
-use Exception;
+use OC\Lock\DBLockingProvider;
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\Exception\GatewayBusyException;
+use OCA\TwoFactorGateway\Exception\InvalidProviderException;
+use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Exception\VerificationException;
 use OCA\TwoFactorGateway\Provider\AProvider;
 use OCA\TwoFactorGateway\Provider\Factory as ProviderFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
 use OCA\TwoFactorGateway\Provider\State;
+use OCA\TwoFactorGateway\Service\GatewayDispatchService;
+use OCA\TwoFactorGateway\Service\GatewayInstanceRegistry;
+use OCA\TwoFactorGateway\Service\GatewayLock;
+use OCA\TwoFactorGateway\Service\GatewayRegistryFreshness;
+use OCA\TwoFactorGateway\Service\GatewayRuntimeAvailabilityService;
 use OCA\TwoFactorGateway\Service\SetupService;
 use OCA\TwoFactorGateway\Service\StateStorage;
+use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Authentication\TwoFactorAuth\IRegistry;
+use OCP\IConfig;
+use OCP\IDBConnection;
 use OCP\IL10N;
 use OCP\IUser;
 use OCP\L10N\IFactory as IL10NFactory;
+use OCP\Lock\ILockingProvider;
 use OCP\Security\ISecureRandom;
+use OCP\Server;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
 
 class SetupServiceTest extends TestCase {
 	private StateStorage&MockObject $stateStorage;
@@ -34,7 +49,12 @@ class SetupServiceTest extends TestCase {
 	private ProviderFactory&MockObject $providerFactory;
 	private IRegistry&MockObject $registry;
 	private SetupService $setupService;
+	private GatewayDispatchService&MockObject $gatewayDispatchService;
 	private IL10N $l10n;
+	private GatewayInstanceRegistry&MockObject $instanceRegistry;
+	private bool $configured = true;
+	private GatewayRuntimeAvailabilityService&MockObject $availability;
+	private bool $available = true;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -44,19 +64,38 @@ class SetupServiceTest extends TestCase {
 		$this->providerFactory = $this->createMock(ProviderFactory::class);
 		$this->random = $this->createMock(ISecureRandom::class);
 		$this->registry = $this->createMock(IRegistry::class);
+		$this->gatewayDispatchService = $this->createMock(GatewayDispatchService::class);
 		$this->l10n = \OCP\Server::get(IL10NFactory::class)->get(Application::APP_ID);
+		$this->instanceRegistry = $this->createMock(GatewayInstanceRegistry::class);
+		$this->instanceRegistry->method('isConfigured')->willReturnCallback(fn (): bool => $this->configured);
 
-		$this->setupService = new SetupService(
+		$this->availability = $this->createMock(GatewayRuntimeAvailabilityService::class);
+		$this->availability->method('isAvailableForUser')->willReturnCallback(fn (): bool => $this->available);
+		$this->setupService = $this->makeSetupService($this->makeLock($this->createMock(ILockingProvider::class)));
+	}
+
+	private function makeLock(ILockingProvider $provider): GatewayLock {
+		return new GatewayLock($provider, $this->createStub(GatewayRegistryFreshness::class), $this->createConfiguredStub(IConfig::class, ['getSystemValueBool' => true]), 0);
+	}
+
+	private function makeSetupService(GatewayLock $lock): SetupService {
+		return new SetupService(
 			$this->stateStorage,
 			$this->gatewayFactory,
 			$this->providerFactory,
 			$this->random,
 			$this->registry,
 			$this->l10n,
+			$this->gatewayDispatchService,
+			$this->createMock(LoggerInterface::class),
+			$this->instanceRegistry,
+			$lock,
+			$this->availability,
 		);
 	}
 
 	public function testStartSetupTransmissionError() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$identifier = '1234';
 		$user = $this->createMock(IUser::class);
 		$gateway = $this->createMock(IGateway::class);
@@ -64,15 +103,17 @@ class SetupServiceTest extends TestCase {
 			->method('get')
 			->with('sms')
 			->willReturn($gateway);
-		$gateway->expects($this->once())
-			->method('send')
-			->willThrowException(new VerificationException());
+		$gateway->expects($this->never())->method('send');
+		$this->gatewayDispatchService->expects($this->once())->method('sendForUser')
+			->with($user, 'sms', $identifier, $this->anything(), $this->anything())
+			->willThrowException(new MessageTransmissionException('Gateway unavailable'));
 		$this->expectException(VerificationException::class);
 
 		$this->setupService->startSetup($user, 'sms', $identifier);
 	}
 
 	public function testStartSetup() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$identifier = '0123456789';
 		$gatewayName = 'signal';
 		$gateway = $this->createMock(IGateway::class);
@@ -81,8 +122,9 @@ class SetupServiceTest extends TestCase {
 			->with($gatewayName)
 			->willReturn($gateway);
 		$user = $this->createMock(IUser::class);
-		$gateway->expects($this->once())
-			->method('send');
+		$gateway->expects($this->never())->method('send');
+		$this->gatewayDispatchService->expects($this->once())->method('sendForUser')
+			->with($this->anything(), $gatewayName, $identifier, $this->anything(), ['code' => '963852']);
 		$this->random->expects($this->once())
 			->method('generate')
 			->willReturn('963852');
@@ -98,8 +140,9 @@ class SetupServiceTest extends TestCase {
 	}
 
 	public function testFinishSetupNoVerificationNumberSet() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$user = $this->createMock(IUser::class);
-		$state = State::disabled($user, 'sms');
+		$state = State::disabled($user, 'telegram');
 		$this->stateStorage->expects($this->once())
 			->method('get')
 			->willReturn($state);
@@ -107,12 +150,14 @@ class SetupServiceTest extends TestCase {
 			->method('persist');
 		$this->registry->expects($this->never())
 			->method('enableProviderFor');
-		$this->expectException(Exception::class);
+		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage($this->l10n->t('no verification code set'));
 
 		$this->setupService->finishSetup($user, 'telegram', '123456');
 	}
 
 	public function testFinishSetupWithWrongVerificationNumber() {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
 		$user = $this->createMock(IUser::class);
 		$user->method('getUID')->willReturn('user123');
 		$state = State::verifying($user, 'telegram', '0123456789', '654321');
@@ -124,6 +169,7 @@ class SetupServiceTest extends TestCase {
 		$this->registry->expects($this->never())
 			->method('enableProviderFor');
 		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage($this->l10n->t('verification token mismatch'));
 
 		$this->setupService->finishSetup($user, 'telegram', '123456');
 	}
@@ -155,5 +201,127 @@ class SetupServiceTest extends TestCase {
 		$actualState = $this->setupService->finishSetup($user, 'signal', '123456');
 
 		$this->assertEquals($verfied, $actualState);
+	}
+
+	public function testFinishSetupWithUnknownGatewayIsAVerificationError(): void {
+		$user = $this->createMock(IUser::class);
+		$this->stateStorage->expects($this->never())->method('get');
+		$this->stateStorage->expects($this->never())->method('persist');
+		$this->providerFactory->method('get')->willThrowException(new \InvalidArgumentException('Invalid type <nope>'));
+		$this->registry->expects($this->never())->method('enableProviderFor');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->finishSetup($user, 'nope', '123456');
+	}
+
+	public static function providerLookupFailures(): array {
+		return [
+			'unknown name' => [new \InvalidArgumentException('Invalid type <nope>')],
+			'gateway catalog while building the provider' => [new InvalidProviderException('Provider <nope> does not exist')],
+		];
+	}
+
+	#[DataProvider('providerLookupFailures')]
+	public function testDisableUnknownGatewayIsAVerificationError(\Exception $failure): void {
+		$this->providerFactory->method('get')->willThrowException($failure);
+		$this->registry->expects($this->never())->method('disableProviderFor');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->disable($this->createMock(IUser::class), 'nope');
+	}
+
+	/** Unknown names and catalog driver ids (no provider of their own) are refused before a code is sent. */
+	public function testStartSetupWithoutProviderSendsNoCode(): void {
+		$this->providerFactory->method('get')->willThrowException(new \InvalidArgumentException('Invalid type <gowhatsapp>'));
+		$this->gatewayFactory->expects($this->never())->method('get');
+		$this->gatewayDispatchService->expects($this->never())->method('sendForUser');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->startSetup($this->createMock(IUser::class), 'gowhatsapp', '0123456789');
+	}
+
+	public function testStartSetupRejectsGatewayThatIsNotConfigured(): void {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$this->configured = false;
+		$this->gatewayDispatchService->expects($this->never())->method('sendForUser');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage('This gateway is not configured');
+		$this->setupService->startSetup($this->createMock(IUser::class), 'xmpp', '0123456789');
+	}
+
+	public function testFinishSetupRejectsGatewayThatIsNotConfigured(): void {
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$user = $this->createMock(IUser::class);
+		$this->stateStorage->method('get')->willReturn(State::verifying($user, 'xmpp', '0123456789', '123456'));
+		$this->configured = false;
+		$this->registry->expects($this->never())->method('enableProviderFor');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->expectExceptionMessage('This gateway is not configured');
+		$this->setupService->finishSetup($user, 'xmpp', '123456');
+	}
+	public function testFinishSetupSerializesAgainstGatewayRemoval(): void {
+		$db = Server::get(IDBConnection::class);
+		$time = Server::get(ITimeFactory::class);
+		$setupOwner = new DBLockingProvider($db, $time);
+		$removalOwner = new DBLockingProvider($db, $time);
+		$setup = $this->makeSetupService($this->makeLock($setupOwner));
+		$removal = $this->makeLock($removalOwner);
+		$user = $this->createMock(IUser::class);
+		$state = State::verifying($user, 'whatsapp', '0123456789', '123456');
+		$removed = false;
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$this->stateStorage->method('get')->willReturnCallback(function () use ($removal, $state, &$removed): State {
+			try {
+				$removal->run('whatsappbusiness', static function () use (&$removed): void {
+					$removed = true;
+				});
+			} catch (GatewayBusyException) {
+				// A concurrent administrative mutation cannot interleave with confirmation.
+			}
+			return $state;
+		});
+		$this->registry->expects($this->once())->method('enableProviderFor')->willReturnCallback(function () use (&$removed): void {
+			$this->assertFalse($removed, 'Gateway was removed before the factor was enabled');
+		});
+		$this->stateStorage->expects($this->once())->method('persist')->willReturnArgument(0);
+
+		try {
+			$this->assertSame(StateStorage::STATE_ENABLED, $setup->finishSetup($user, 'whatsapp', '123456')->getState());
+			$this->assertTrue($removal->run('whatsappbusiness', static fn (): bool => true));
+		} finally {
+			$setupOwner->releaseAll();
+			$removalOwner->releaseAll();
+		}
+	}
+	public function testFinishSetupRejectsAUserWhoseGatewayAccessWasRevoked(): void {
+		$this->available = false;
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$user = $this->createMock(IUser::class);
+		$this->stateStorage->method('get')->willReturn(State::verifying($user, 'signal', '0123456789', '123456'));
+		$this->registry->expects($this->never())->method('enableProviderFor');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$this->setupService->finishSetup($user, 'signal', '123456');
+	}
+
+	public function testFinishSetupReturnsVerificationErrorWhenGatewayIsBusy(): void {
+		$owner = $this->createMock(ILockingProvider::class);
+		$owner->method('acquireLock')->willThrowException(new \OCP\Lock\LockedException('twofactor_gateway/gateway/signal'));
+		$setup = $this->makeSetupService($this->makeLock($owner));
+		$this->providerFactory->method('get')->willReturn($this->createMock(AProvider::class));
+		$user = $this->createMock(IUser::class);
+		$this->stateStorage->method('get')->willReturn(State::verifying($user, 'signal', '0123456789', '123456'));
+		$this->registry->expects($this->never())->method('enableProviderFor');
+		$this->stateStorage->expects($this->never())->method('persist');
+
+		$this->expectException(VerificationException::class);
+		$setup->finishSetup($user, 'signal', '123456');
 	}
 }

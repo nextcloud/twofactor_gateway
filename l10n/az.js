@@ -14,6 +14,9 @@ OC.L10N.register(
     "Device" : "Cihaz",
     "Back" : "Geri",
     "Continue" : "Davam et",
+    "Language:" : "Dil:",
+    "Language" : "Dil",
+    "Retry" : "Retry",
     "Verify" : "Təsdiq et",
     "Confirm" : "Təsdiq edin",
     "Disable" : "Dayandır"

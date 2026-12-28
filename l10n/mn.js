@@ -1,7 +1,6 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
-    "%s is your Nextcloud authentication code" : "%s таны Nextcloud баталгаажуулалтын код юм",
     "Enabled" : "–ò–¥—ç–≤—Ö–∏–∂“Ø“Ø–ª—ç—Ö",
     "Disabled" : "–∏–¥—ç–≤—Ö–∏–≥“Ø–π",
     "Configured" : "Тохируулагдсан",
@@ -21,6 +20,11 @@ OC.L10N.register(
     "Phone number" : "–£—Ç–∞—Å–Ω—ã –¥—É–≥–∞–∞—Ä",
     "Back" : "Ð‘ÑƒÑ†Ð°Ñ…",
     "Continue" : "“Ø—Ä–≥—ç–ª–∂–ª“Ø“Ø–ª—ç—Ö",
+    "Status:" : "Төлөв:",
+    "Header" : "Толгойн мэдээ",
+    "Body" : "Агуулга",
+    "Template" : "Загвар",
+    "Language" : "–•—ç–ª",
     "Retry" : "–î–∞—Ö–∏–Ω –æ—Ä–æ–ª–¥–æ—Ö",
     "Enable" : "Идэвхжүүлэх",
     "Verify" : "Шалнгах",

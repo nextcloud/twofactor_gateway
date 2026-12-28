@@ -1,6 +1,7 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
+    "Failed to send message" : "Не ўдалося адправіць паведамленне",
     "WhatsApp verification" : "Спраўджанне WhatsApp",
     "Authenticate via WhatsApp" : "Аўтэнтыфікацыя праз WhatsApp",
     "verification token mismatch" : "несупадзенне токена спраўджвання",
@@ -11,6 +12,7 @@ OC.L10N.register(
     "Groups" : "Групы",
     "Saving …" : "Захаванне …",
     "Save" : "Захаваць",
+    "optional" : "неабавязкова",
     "Cancel" : "Скасаваць",
     "Deleting …" : "Выдаленне …",
     "Collapse" : "Згарнуць",
@@ -20,6 +22,8 @@ OC.L10N.register(
     "Phone number" : "Нумар тэлефона",
     "Back" : "Назад",
     "Continue" : "Працягнуць",
+    "Template" : "Шаблон",
+    "Language" : "Мова",
     "Retry" : "Паўтарыць спробу",
     "Enable" : "Уключыць",
     "Verify" : "Спраўдзіць",

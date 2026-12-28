@@ -10,7 +10,9 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Provider\Channel\XMPP;
 
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
+use OCA\TwoFactorGateway\PhoneNumberMask;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
+use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
 use OCA\TwoFactorGateway\Provider\Settings;
 use OCP\IAppConfig;
@@ -52,23 +54,28 @@ class Gateway extends AGateway {
 				new FieldDefinition(
 					field: 'sender',
 					prompt: 'Please enter your sender XMPP-JID:',
+					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'password',
 					prompt: 'Please enter your sender XMPP password:',
+					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'server',
 					prompt: 'Please enter full path to access REST/HTTP API:',
+					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'username',
 					prompt: 'XMPP username (derived from sender JID)',
 					optional: true,
+					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'method',
 					prompt: 'Please enter 1 or 2 for XMPP sending option:',
+					exposure: FieldExposure::DELEGATED,
 				),
 			],
 		);
@@ -76,7 +83,8 @@ class Gateway extends AGateway {
 
 	#[\Override]
 	public function send(string $identifier, string $message, array $extra = []): void {
-		$this->logger->debug("sending xmpp message to $identifier, message: $message");
+		$maskedIdentifier = PhoneNumberMask::maskIdentifier($identifier);
+		$this->logger->debug('sending xmpp message to ' . $maskedIdentifier);
 
 		$sender = $this->getSender();
 		$password = $this->getPassword();
@@ -84,6 +92,7 @@ class Gateway extends AGateway {
 		$method = $this->getMethod();
 		$user = $this->getUsername();
 		$url = $server . $identifier;
+		$from = $sender;
 
 		if ($method === '1') {
 			$from = $user;
@@ -91,7 +100,10 @@ class Gateway extends AGateway {
 		if ($method === '2') {
 			$from = $sender;
 		}
-		$this->logger->debug("URL: $url, sender: $sender, method: $method");
+		$this->logger->debug('Preparing XMPP request', [
+			'recipient' => $maskedIdentifier,
+			'method' => $method,
+		]);
 
 		try {
 			$ch = curl_init();
@@ -101,9 +113,9 @@ class Gateway extends AGateway {
 			curl_setopt($ch, CURLOPT_POSTFIELDS, $message);
 			curl_setopt($ch, CURLOPT_USERPWD, $from . ':' . $password);
 			curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: text/plain']);
-			$result = curl_exec($ch);
+			curl_exec($ch);
 			curl_close($ch);
-			$this->logger->debug("XMPP message to $identifier sent");
+			$this->logger->debug('XMPP message to ' . $maskedIdentifier . ' sent');
 		} catch (\Exception) {
 			throw new MessageTransmissionException();
 		}
@@ -118,6 +130,7 @@ class Gateway extends AGateway {
 			$fields[$field->field] = $field;
 		}
 		$sender = '';
+		$username = '';
 		while (empty($sender) or substr_count($sender, '@') !== 1) {
 			$senderQuestion = new Question($fields['sender']->prompt . ' ');
 			$sender = $helper->ask($input, $output, $senderQuestion);

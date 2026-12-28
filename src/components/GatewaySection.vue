@@ -8,7 +8,7 @@
 		<div class="gateway-section__header" @click="expanded = !expanded">
 			<div class="header-left">
 				<NcButton
-					type="tertiary"
+					variant="tertiary"
 					class="expand-btn"
 					:aria-label="expanded ? t('twofactor_gateway', 'Collapse') : t('twofactor_gateway', 'Expand')">
 					<template #icon>
@@ -22,7 +22,7 @@
 			</div>
 
 			<NcButton
-				type="secondary"
+				variant="secondary"
 				@click.stop="openCreate">
 				<template #icon>
 					<PlusIcon :size="20" />
@@ -45,7 +45,7 @@
 					:fields="gateway.fields"
 					@edit="openEdit(instance.id)"
 					@delete="confirmDelete(instance.id)"
-					@set-default="onSetDefault(instance.id)"
+					@setDefault="onSetDefault(instance.id)"
 					@test="openTest(instance.id)" />
 			</div>
 		</div>
@@ -54,10 +54,10 @@
 		<GatewayInstanceModal
 			:show="showModal"
 			:gateways="[gateway]"
-			:gateway-id="gateway.id"
-			:instance-id="editingInstanceId"
-			:initial-label="editingLabel"
-			:initial-config="editingConfig"
+			:gatewayId="gateway.id"
+			:instanceId="editingInstanceId"
+			:initialLabel="editingLabel"
+			:initialConfig="editingConfig"
 			@close="closeModal"
 			@saved="onSaved" />
 
@@ -65,8 +65,8 @@
 		<GatewayTestModal
 			v-if="testingInstanceId"
 			:show="showTestModal"
-			:gateway-id="gateway.id"
-			:instance-id="testingInstanceId"
+			:gatewayId="gateway.id"
+			:instanceId="testingInstanceId"
 			:label="testingLabel"
 			@close="closeTestModal" />
 
@@ -75,13 +75,14 @@
 			:name="t('twofactor_gateway', 'Delete instance')"
 			:open="showDeleteDialog"
 			:message="deleteConfirmMessage"
-			@update:open="showDeleteDialog = $event">
+			@update:open="showDeleteDialog = deleting || $event">
 			<template #actions>
-				<NcButton @click="showDeleteDialog = false">
+				<NcButton :disabled="deleting" @click="showDeleteDialog = false">
 					{{ t('twofactor_gateway', 'Cancel') }}
 				</NcButton>
 				<NcButton
-					type="error"
+					v-if="!deleteError"
+					variant="error"
 					:disabled="deleting"
 					@click="doDelete">
 					<template #icon>
@@ -94,6 +95,62 @@
 	</div>
 </template>
 
+<docs>
+
+App-level container for one gateway definition and its configured instances.
+
+This component owns the create, update, delete and set-default workflows through the stable Two-Factor Gateway admin API helpers, so it is best used when the consumer wants a per-gateway management block rather than a backend-agnostic primitive.
+
+The main non-primitive prop type used here is `GatewayInfo`; see [`Shared frontend types`](#/Shared%20frontend%20types) for the canonical explanation.
+
+### Preview
+
+```vue
+<template>
+	<div class="demo-shell">
+		<p class="demo-note">
+			Use the header button to open the create/edit flow. Mutations stay local to this styleguide preview.
+		</p>
+		<GatewaySection :gateway="gateway" @updated="updatedCount += 1" />
+		<p class="demo-log">
+			Updated events emitted: <strong>{{ updatedCount }}</strong>
+		</p>
+	</div>
+</template>
+
+<script>
+import { GatewaySection } from '@lib/twofactor-gateway/components/gatewaySection'
+import { createStyleguideGatewayDemo } from '../styleguide/demoHelpers'
+
+export default {
+	components: {
+		GatewaySection,
+	},
+	data() {
+		return {
+			gateway: createStyleguideGatewayDemo('acme_sms'),
+			updatedCount: 0,
+		}
+	},
+}
+</script>
+
+<style scoped>
+.demo-shell {
+	display: grid;
+	gap: 1rem;
+}
+
+.demo-note,
+.demo-log {
+	margin: 0;
+	color: var(--color-text-maxcontrast);
+}
+</style>
+```
+
+</docs>
+
 <script lang="ts">
 import { defineComponent, type PropType } from 'vue'
 import NcButton from '@nextcloud/vue/components/NcButton'
@@ -102,18 +159,19 @@ import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import ChevronDownIcon from 'vue-material-design-icons/ChevronDown.vue'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import { t } from '@nextcloud/l10n'
-import GatewayInstanceCard from './GatewayInstanceCard.vue'
-import GatewayInstanceModal from './GatewayInstanceModal.vue'
-import GatewayTestModal from './GatewayTestModal.vue'
 import {
-	createInstance,
-	deleteInstance,
-	setDefaultInstance,
-	updateInstance,
+	ocsErrorData,
+	useGatewayAdminApi,
 	type GatewayInfo,
 	type GatewayInstance,
-} from '../services/adminGatewayApi.ts'
+} from '@lib/twofactor-gateway'
+import { GatewayInstanceCard } from '@lib/twofactor-gateway/components/gatewayInstanceCard'
+import { GatewayInstanceModal } from '@lib/twofactor-gateway/components/gatewayInstanceModal'
+import { GatewayTestModal } from '@lib/twofactor-gateway/components/gatewayTestModal'
 
+/**
+ * Per-gateway management container for the public reusable frontend surface.
+ */
 export default defineComponent({
 	name: 'GatewaySection',
 	components: {
@@ -128,13 +186,20 @@ export default defineComponent({
 	},
 
 	props: {
+		/**
+		 * Gateway definition together with its current instances and editable field metadata.
+		 * See [Shared frontend types](#/Shared%20frontend%20types) → `GatewayInfo`.
+		 */
 		gateway: { type: Object as PropType<GatewayInfo>, required: true },
 	},
 
 	emits: ['updated'],
 
 	setup() {
-		return { t }
+		return {
+			t,
+			gatewayAdminApi: useGatewayAdminApi(),
+		}
 	},
 
 	data() {
@@ -156,23 +221,35 @@ export default defineComponent({
 			// Delete dialog
 			showDeleteDialog: false,
 			deletingInstanceId: '',
+			deleteError: '',
+			purgeConfirmed: false,
 			deleting: false,
 		}
 	},
 
 	computed: {
 		deleteConfirmMessage(): string {
+			if (this.deleteError) {
+				return this.deleteError
+			}
 			const inst = this.instances.find((i) => i.id === this.deletingInstanceId)
-			return t(
+			const message = t(
 				'twofactor_gateway',
 				'Are you sure you want to delete the instance "{label}"? This action cannot be undone.',
 				{ label: inst?.label ?? '' },
+			)
+			if (!this.purgeConfirmed) {
+				return message
+			}
+			return message + ' ' + t(
+				'twofactor_gateway',
+				'It is the last instance of this gateway: all users who set up this gateway lose it as a second factor.',
 			)
 		},
 	},
 
 	watch: {
-		'gateway.instances'(val: GatewayInstance[]) {
+		'gateway.instances': function(val: GatewayInstance[]) {
 			this.instances = [...val]
 		},
 	},
@@ -190,7 +267,9 @@ export default defineComponent({
 
 		openEdit(instanceId: string) {
 			const inst = this.instances.find((i) => i.id === instanceId)
-			if (!inst) return
+			if (!inst) {
+				return
+			}
 			this.editingInstanceId = instanceId
 			this.editingLabel = inst.label
 			this.editingConfig = { ...inst.config }
@@ -203,7 +282,9 @@ export default defineComponent({
 
 		openTest(instanceId: string) {
 			const inst = this.instances.find((i) => i.id === instanceId)
-			if (!inst) return
+			if (!inst) {
+				return
+			}
 			this.testingInstanceId = instanceId
 			this.testingLabel = inst.label
 			this.showTestModal = true
@@ -229,16 +310,21 @@ export default defineComponent({
 			try {
 				let updated: GatewayInstance
 				if (payload.instanceId) {
-					updated = await updateInstance(payload.gatewayId, payload.instanceId, payload.label, payload.config)
+					updated = await this.gatewayAdminApi.updateInstance(payload.gatewayId, payload.instanceId, payload.label, payload.config)
 					const idx = this.instances.findIndex((i) => i.id === payload.instanceId)
 					if (idx >= 0) {
 						this.instances[idx] = updated
 					}
 				} else {
-					updated = await createInstance(payload.gatewayId, payload.label, payload.config)
-					this.instances.push(updated)
+					updated = await this.gatewayAdminApi.createInstance(payload.gatewayId, payload.label, payload.config)
+					this.instances = [...this.instances.map((i) => (i.isLastInstance === undefined ? i : { ...i, isLastInstance: false })), updated]
 				}
 				this.showModal = false
+				/**
+				 * Signals that the underlying gateway instances changed and the parent may need to refresh derived state.
+				 *
+				 * @event updated
+				 */
 				this.$emit('updated')
 			} catch (err) {
 				console.error('Failed to save gateway instance', err)
@@ -248,19 +334,39 @@ export default defineComponent({
 		// ── delete ────────────────────────────────────────────────────────────
 
 		confirmDelete(instanceId: string) {
+			if (this.deleting) {
+				return
+			}
 			this.deletingInstanceId = instanceId
+			this.deleteError = ''
+			// The warning in the dialog is the confirmation for the last instance.
+			this.purgeConfirmed = this.instances.find((i) => i.id === instanceId)?.isLastInstance === true
 			this.showDeleteDialog = true
 		},
 
 		async doDelete() {
+			if (this.deleting || !this.deletingInstanceId) {
+				return
+			}
 			this.deleting = true
+			this.deleteError = ''
 			try {
-				await deleteInstance(this.gateway.id, this.deletingInstanceId)
-				this.instances = this.instances.filter((i) => i.id !== this.deletingInstanceId)
+				await this.gatewayAdminApi.deleteInstance(this.gateway.id, this.deletingInstanceId, this.purgeConfirmed)
+				const remaining = this.instances.filter((i) => i.id !== this.deletingInstanceId)
+				// Only full admins get isLastInstance; delegated admins do not see all instances.
+				this.instances = remaining.map((i) => (i.isLastInstance === undefined ? i : { ...i, isLastInstance: remaining.length === 1 }))
 				this.showDeleteDialog = false
 				this.$emit('updated')
 			} catch (err) {
 				console.error('Failed to delete gateway instance', err)
+				const data = ocsErrorData(err)
+				if (data.needsPurge) {
+					// It became the last instance meanwhile: show the warning and let the admin confirm.
+					this.purgeConfirmed = true
+				} else {
+					this.deleteError = data.message || t('twofactor_gateway', 'The instance could not be deleted.')
+				}
+				this.$emit('updated')
 			} finally {
 				this.deleting = false
 			}
@@ -270,7 +376,7 @@ export default defineComponent({
 
 		async onSetDefault(instanceId: string) {
 			try {
-				await setDefaultInstance(this.gateway.id, instanceId)
+				await this.gatewayAdminApi.setDefaultInstance(this.gateway.id, instanceId)
 				this.instances = this.instances.map((inst) => ({
 					...inst,
 					default: inst.id === instanceId,

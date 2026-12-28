@@ -77,12 +77,8 @@ import NcNoteCard from '@nextcloud/vue/components/NcNoteCard'
 import NcProgressBar from '@nextcloud/vue/components/NcProgressBar'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { t } from '@nextcloud/l10n'
-import {
-	cancelInteractiveSetup,
-	interactiveSetupStep,
-	startInteractiveSetup,
-	type InteractiveSetupResponse,
-} from '../../../services/adminGatewayApi.ts'
+import { useGatewayAdminApi } from '@lib/twofactor-gateway'
+import type { InteractiveSetupResponse } from '@lib/twofactor-gateway'
 
 export default defineComponent({
 	name: 'SetupPanel',
@@ -99,9 +95,12 @@ export default defineComponent({
 		config: { type: Object as PropType<Record<string, string>>, required: true },
 		canStart: { type: Boolean, default: true },
 	},
-	emits: ['merge-config', 'setup-completed', 'update:wizardActive'],
+	emits: ['mergeConfig', 'setupCompleted', 'update:wizardActive'],
 	setup() {
-		return { t }
+		return {
+			t,
+			gatewayAdminApi: useGatewayAdminApi(),
+		}
 	},
 	data() {
 		return {
@@ -203,7 +202,7 @@ export default defineComponent({
 			}
 			this.pollAttempt++
 			try {
-				const response = await interactiveSetupStep(
+				const response = await this.gatewayAdminApi.interactiveSetupStep(
 					this.gatewayId,
 					this.wizardSessionId,
 					'poll_link',
@@ -234,9 +233,9 @@ export default defineComponent({
 			if (response.status === 'done') {
 				this.stopPolling()
 				if (response.config) {
-					this.$emit('merge-config', response.config)
+					this.$emit('mergeConfig', response.config)
 				}
-				this.$emit('setup-completed')
+				this.$emit('setupCompleted')
 				this.wizardSessionId = ''
 			}
 		},
@@ -244,7 +243,7 @@ export default defineComponent({
 		async startWizard() {
 			this.wizardLoading = true
 			try {
-				const response = await startInteractiveSetup(this.gatewayId, {
+				const response = await this.gatewayAdminApi.startInteractiveSetup(this.gatewayId, {
 					url: this.bootstrapUrl.trim(),
 				})
 				this.applyWizardResponse(response)
@@ -261,11 +260,13 @@ export default defineComponent({
 		},
 
 		async runWizardStep(action: string, input: Record<string, string> = {}) {
-			if (!this.wizardSessionId) return
+			if (!this.wizardSessionId) {
+				return
+			}
 			this.wizardLoading = true
 			this.stopPolling()
 			try {
-				const response = await interactiveSetupStep(this.gatewayId, this.wizardSessionId, action, input)
+				const response = await this.gatewayAdminApi.interactiveSetupStep(this.gatewayId, this.wizardSessionId, action, input)
 				this.applyWizardResponse(response)
 				if (this.wizardStep === 'scan_qr') {
 					this.startPolling()
@@ -283,7 +284,7 @@ export default defineComponent({
 			this.stopPolling()
 			if (this.wizardSessionId) {
 				try {
-					await cancelInteractiveSetup(this.gatewayId, this.wizardSessionId)
+					await this.gatewayAdminApi.cancelInteractiveSetup(this.gatewayId, this.wizardSessionId)
 				} catch (_) {
 					// ignore
 				}

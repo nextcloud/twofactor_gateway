@@ -4,8 +4,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
-import GatewayInstanceModal from '../../components/GatewayInstanceModal.vue'
-import type { GatewayInfo } from '../../services/adminGatewayApi.ts'
+import type { GatewayInfo } from '@lib/twofactor-gateway'
+import { GatewayInstanceModal } from '@lib/twofactor-gateway/components/gatewayInstanceModal'
 
 Object.defineProperty(window, 'matchMedia', {
 	writable: true,
@@ -104,7 +104,7 @@ vi.mock('@nextcloud/vue/components/NcCheckboxRadioSwitch', () => ({
 
 vi.mock('../../components/providers/registry', () => ({
 	resolveGatewaySetupPanel: (providerId: string) => {
-		if (providerId === 'gowhatsapp') {
+		if (providerId === 'gowhatsapp' || providerId === 'whatsappbusiness') {
 			return defineComponent({
 				name: 'MockGatewaySetupPanel',
 				props: ['gatewayId', 'providerId', 'config', 'canStart'],
@@ -173,9 +173,36 @@ const goWhatsAppGateway: GatewayInfo = {
 	instances: [],
 }
 
+const whatsAppBusinessGateway: GatewayInfo = {
+	...goWhatsAppGateway,
+	providerCatalog: [{
+		id: 'whatsappbusiness',
+		name: 'WhatsApp Business',
+		fields: [
+			{ field: 'api_version', prompt: 'Graph API version', default: 'v22.0', optional: true },
+			{ field: 'phone_number_id', prompt: 'Phone number ID', default: '', optional: false },
+			{ field: 'access_token', prompt: 'Access token', default: '', optional: false, type: 'secret' },
+			{ field: 'template_name', prompt: 'Template name', default: '', optional: false },
+			{ field: 'template_language', prompt: 'Template language', default: '', optional: false },
+		],
+	}],
+}
+
+const delegatedGoWhatsAppGateway: GatewayInfo = {
+	...goWhatsAppGateway,
+	providerCatalog: [{
+		id: 'gowhatsapp',
+		name: 'WhatsApp',
+		fields: [
+			{ field: 'phone', prompt: 'Phone number for WhatsApp Web access:', default: '', optional: false },
+		],
+	}],
+}
+
 const defaultProps = {
 	show: true,
 	gateways: [signalGateway],
+	groups: [],
 	gatewayId: '',
 	instanceId: '',
 	initialLabel: '',
@@ -293,6 +320,18 @@ describe('GatewayInstanceModal (create mode)', () => {
 		expect(saveButton).toBeUndefined()
 	})
 
+	it('opens guided WhatsApp Business setup instead of the full credentials form', async () => {
+		const wrapper = mount(GatewayInstanceModal, {
+			props: { show: true, gateways: [whatsAppBusinessGateway], gatewayId: '', instanceId: '', initialLabel: '', initialConfig: {} },
+		})
+		await wrapper.find('select').setValue('whatsapp')
+		await flushPromises()
+		const panel = wrapper.findComponent({ name: 'MockGatewaySetupPanel' })
+		expect(panel.exists()).toBe(true)
+		expect(panel.props('providerId')).toBe('whatsappbusiness')
+		expect(wrapper.findAll('input[type="password"]')).toHaveLength(0)
+	})
+
 	it('fieldsToValidate is empty in wizard-first create mode', async () => {
 		const wrapper = mount(GatewayInstanceModal, {
 			props: {
@@ -310,6 +349,60 @@ describe('GatewayInstanceModal (create mode)', () => {
 
 		const fields = (wrapper.vm as unknown as { fieldsToValidate: Array<{ field: string }> }).fieldsToValidate
 		expect(fields).toHaveLength(0)
+	})
+
+	it('falls back to standard delegated fields when guided setup needs admin-only inputs', async () => {
+		const wrapper = mount(GatewayInstanceModal, {
+			props: {
+				show: true,
+				gateways: [delegatedGoWhatsAppGateway],
+				groups: [],
+				gatewayId: '',
+				instanceId: '',
+				initialLabel: '',
+				initialConfig: {},
+			},
+		})
+
+		await wrapper.find('select').setValue('whatsapp')
+		await flushPromises()
+
+		expect(wrapper.find('.mock-gateway-setup-panel').exists()).toBe(false)
+		expect(wrapper.findAll('button').some((button) => button.text().includes('tr:Save'))).toBe(true)
+	})
+
+	it('emits selected create groupIds in sorted order', async () => {
+		const wrapper = mount(GatewayInstanceModal, {
+			props: {
+				show: true,
+				gateways: [signalGateway],
+				groups: [
+					{ id: 'staff', displayName: 'Staff' },
+					{ id: 'admins', displayName: 'Admins' },
+				],
+				gatewayId: '',
+				instanceId: '',
+				initialLabel: '',
+				initialConfig: {},
+			},
+		})
+
+		await wrapper.find('select').setValue('signal')
+		await flushPromises()
+
+		const selects = wrapper.findAll('.nc-select-mock select')
+		await selects[1].setValue(['staff', 'admins'])
+
+		const textInputs = wrapper.findAll('input[type="text"]')
+		const labelInput = textInputs[0]
+		await labelInput.setValue('Team Signal')
+		await textInputs[1].setValue('http://signal.example.com')
+
+		const saveButton = wrapper.findAll('button').find((button) => button.text().includes('tr:Save'))
+		await saveButton?.trigger('click')
+
+		const savedPayload = wrapper.emitted('saved')?.[0]?.[0] as { groupIds: string[] } | undefined
+		expect(savedPayload?.groupIds).toEqual(['admins', 'staff'])
 	})
 
 	it('hides Provider selector and Label when wizard session becomes active', async () => {
@@ -818,6 +911,7 @@ describe('GatewayInstanceModal (edit mode)', () => {
 			props: {
 				show: true,
 				gateways: [signalGateway],
+				groups: [],
 				gatewayId: 'signal',
 				instanceId: 'abc123',
 				initialLabel: 'Production',

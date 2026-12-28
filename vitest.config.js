@@ -3,9 +3,16 @@
 
 import { mergeConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
+import { fileURLToPath, URL } from 'node:url'
+import { vueDocsBlockPlugin } from './src/styleguide/vueDocsBlockPlugin.js'
 
 export default mergeConfig({
-	plugins: [vue()],
+	resolve: {
+		alias: {
+			'@lib/twofactor-gateway': fileURLToPath(new URL('./src/lib/twofactor-gateway', import.meta.url)),
+		},
+	},
+	plugins: [vue(), vueDocsBlockPlugin()],
 }, {
 	test: {
 		include: ['src/tests/**/*.{test,spec}.ts'],

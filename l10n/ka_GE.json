@@ -1,5 +1,4 @@
 { "translations": {
-    "%s is your Nextcloud authentication code" : "%s თქვენი Nextcloud-ის აუტენტიფიკაციის კოდია",
     "Enabled" : "მოქმედია",
     "Disabled" : "არაა მოქმედი",
     "Edit" : "შეცვლა",
@@ -12,6 +11,9 @@
     "Close" : "დახურვა",
     "Device" : "მოწყობილობა",
     "Phone number" : "ტელეფონის ნომერი",
+    "Continue" : "Continue",
+    "Header" : "დასათაურება",
+    "Language" : "ენა",
     "Retry" : "ვცადოთ ახლიდან",
     "Verify" : "დამოწმება",
     "Confirm" : "დადასტურება",

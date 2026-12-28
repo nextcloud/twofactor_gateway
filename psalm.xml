@@ -9,7 +9,7 @@
 	findUnusedBaselineEntry="true"
 	findUnusedCode="false"
 	resolveFromConfigFile="true"
-	phpVersion="8.2"
+	phpVersion="8.3"
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xmlns="https://getpsalm.org/schema/config"
 	xsi:schemaLocation="https://getpsalm.org/schema/config vendor-bin/psalm/vendor/vimeo/psalm/config.xsd"
@@ -37,6 +37,7 @@
 		<directory name="vendor/nextcloud/ocp" />
 	</extraFiles>
 	<stubs>
+		<file name="tests/stubs/madelineproto.php" />
 		<file name="tests/stubs/oc_hooks_emitter.php" />
 	</stubs>
 </psalm>

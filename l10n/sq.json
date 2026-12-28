@@ -1,5 +1,4 @@
 { "translations": {
-    "%s is your Nextcloud authentication code" : "%s është kodi juaj i verifikimit të Nextcloud",
     "Enabled" : "E aktivizuar",
     "Disabled" : "I/E çaktivizuar",
     "Edit" : "Përpuno",
@@ -7,6 +6,7 @@
     "Groups" : "Grupet",
     "Save" : "Ruaje",
     "Label" : "Etiketë",
+    "optional" : "opsionale",
     "Cancel" : "Cancel",
     "Collapse" : "Tkurre",
     "Close" : "Mbylleni",
@@ -14,6 +14,8 @@
     "Phone number" : "Numri i telefonit",
     "Back" : "Mbrapsht",
     "Continue" : "Vazhdo",
+    "Header" : "Header",
+    "Language" : "Gjuha",
     "Retry" : "Riprovoni",
     "Enable" : "Aktivizoje",
     "Verify" : "Verifiko",

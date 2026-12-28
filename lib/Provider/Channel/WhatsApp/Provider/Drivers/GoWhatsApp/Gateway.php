@@ -10,8 +10,10 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider\Drivers\GoWhatsApp;
 
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
+use OCA\TwoFactorGateway\PhoneNumberMask;
 use OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider\Drivers\GoWhatsApp\Service\GoWhatsAppSessionMonitorJobManager;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
+use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Provider\FieldType;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
 use OCA\TwoFactorGateway\Provider\Gateway\IConfigurationChangeAwareGateway;
@@ -48,17 +50,6 @@ use Symfony\Component\Console\Question\Question;
  */
 class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInteractiveSetupGateway, IDefaultInstanceAwareGateway, ITestResultEnricher {
 	use GatewayCliSetupTrait;
-
-	private const CODE_NOT_ON_WHATSAPP = 1001;
-	private const CODE_AUTHENTICATION = 1401;
-	private const CODE_FORBIDDEN = 1403;
-	private const CODE_VERIFY_FAILED = 1500;
-	private const CODE_SEND_FAILED = 2001;
-	private const CODE_SEND_UNKNOWN = 2002;
-
-	private const CONFIG_SUCCESS = 0;
-	private const CONFIG_ERROR = 1;
-	private const CONFIG_CONTINUE = 2;
 
 	private IClient $client;
 	private string $lazyBaseUrl = '';
@@ -102,6 +93,7 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 				new FieldDefinition(
 					field: 'phone',
 					prompt: 'Phone number for WhatsApp Web access:',
+					exposure: FieldExposure::DELEGATED,
 				),
 				new FieldDefinition(
 					field: 'device_name',
@@ -159,7 +151,8 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 
 	#[\Override]
 	public function send(string $identifier, string $message, array $extra = []): void {
-		$this->logger->debug("sending whatsapp message to $identifier, message: $message");
+		$maskedIdentifier = PhoneNumberMask::maskIdentifier($identifier);
+		$this->logger->debug('sending whatsapp message to ' . $maskedIdentifier);
 
 		try {
 			$isOnWhatsApp = $this->checkUserOnWhatsApp($identifier);
@@ -171,13 +164,13 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 			}
 		} catch (MessageTransmissionException $e) {
 			$this->logger->error('Could not verify WhatsApp user', [
-				'identifier' => $identifier,
+				'identifier' => $maskedIdentifier,
 				'exception' => $e,
 			]);
 			throw $e;
 		} catch (\Exception $e) {
 			$this->logger->error('Could not verify WhatsApp user', [
-				'identifier' => $identifier,
+				'identifier' => $maskedIdentifier,
 				'exception' => $e,
 			]);
 			throw new MessageTransmissionException(
@@ -214,18 +207,18 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 				);
 			}
 
-			$this->logger->debug("whatsapp message to $identifier sent successfully", [
+			$this->logger->debug('whatsapp message to ' . $maskedIdentifier . ' sent successfully', [
 				'message_id' => $data['results']['message_id'] ?? null,
 			]);
 		} catch (MessageTransmissionException $e) {
 			$this->logger->error('Could not send WhatsApp message', [
-				'identifier' => $identifier,
+				'identifier' => $maskedIdentifier,
 				'exception' => $e,
 			]);
 			throw $e;
 		} catch (\Exception $e) {
 			$this->logger->error('Could not send WhatsApp message', [
-				'identifier' => $identifier,
+				'identifier' => $maskedIdentifier,
 				'exception' => $e,
 			]);
 			throw new MessageTransmissionException('Failed to send WhatsApp message: ' . $e->getMessage(), self::CODE_SEND_UNKNOWN);
@@ -411,7 +404,6 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		$output->writeln('<info>Checking for existing devices...</info>');
 		$allDevices = $this->fetchDevices();
 
-
 		if (empty($allDevices)) {
 			$output->writeln('<info>No devices found. Creating a new device...</info>');
 			return self::CONFIG_CONTINUE;
@@ -465,7 +457,6 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 			return self::CONFIG_CONTINUE;
 		}
 
-
 		return self::CONFIG_CONTINUE;
 	}
 
@@ -502,51 +493,6 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 		}
 
 		return $this->displayPairingCodeAndWaitConfirmation($output, $pairingCodeResult['code']);
-	}
-
-	private function configureWithDevice(OutputInterface $output, array $device): int {
-		// Device is an array with API v8 fields: id, jid, phone_number, display_name, state
-		$deviceId = $device['id'] ?? '';
-		$deviceJid = $device['jid'] ?? '';
-		$phoneNumber = $device['phone_number'] ?? '';
-
-		// Use device_id for API calls
-		if (!empty($deviceId)) {
-			$this->lazyDeviceId = $deviceId;
-		} else {
-			return self::CONFIG_CONTINUE;
-		}
-
-		// Extract phone number from jid (format: "phone@s.whatsapp.net") or use phone_number field
-		if (!empty($deviceJid)) {
-			preg_match('/^(\d+)@/', $deviceJid, $matches);
-			if (!empty($matches[1])) {
-				$this->lazyPhone = $matches[1];
-			}
-		} elseif (!empty($phoneNumber)) {
-			// Fallback to phone_number field if available
-			$this->lazyPhone = preg_replace('/\D/', '', $phoneNumber) ?? '';
-		}
-
-		if (empty($this->lazyPhone)) {
-			return self::CONFIG_CONTINUE;
-		}
-
-		$statusCheck = $this->checkDeviceStatusQuiet($deviceJid ?: $this->lazyPhone . '@s.whatsapp.net');
-		if ($statusCheck) {
-			$this->setBaseUrl($this->lazyBaseUrl);
-			$this->setPhone($this->lazyPhone);
-			$this->setDeviceName($this->getDeviceNameValue());
-			$this->setDeviceId($this->lazyDeviceId);
-			$output->writeln('<info>✓ Configuration saved using existing device.</info>');
-			$output->writeln('');
-			$output->writeln('<comment>Base URL:</comment> ' . $this->lazyBaseUrl);
-			$output->writeln('<comment>Phone:</comment> ' . $this->lazyPhone);
-			$output->writeln('');
-			return self::CONFIG_SUCCESS;
-		}
-
-		return self::CONFIG_CONTINUE;
 	}
 
 	private function configureWithDeviceAndAuth(InputInterface $input, OutputInterface $output, array $device): int {
@@ -661,7 +607,11 @@ class Gateway extends AGateway implements IConfigurationChangeAwareGateway, IInt
 					$this->setDeviceId($this->lazyDeviceId);
 					return 0;
 				}
-			} catch (\Exception) {
+			} catch (\Exception $e) {
+				$this->logger->debug('Pairing confirmation is still pending', [
+					'attempt' => $attempt + 1,
+					'exception' => $e,
+				]);
 			}
 
 			$attempt++;

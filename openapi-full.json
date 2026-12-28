@@ -20,25 +20,124 @@
             }
         },
         "schemas": {
-            "Capabilities": {
+            "AdminScreen": {
                 "type": "object",
                 "required": [
-                    "features",
-                    "config",
-                    "version"
+                    "gateways",
+                    "groups",
+                    "allowedActions",
+                    "items"
                 ],
                 "properties": {
-                    "features": {
+                    "gateways": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "groups": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Group"
+                        }
+                    },
+                    "allowedActions": {
+                        "$ref": "#/components/schemas/AllowedActions"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AdminScreenItem"
+                        }
+                    }
+                }
+            },
+            "AdminScreenItem": {
+                "type": "object",
+                "required": [
+                    "orderKey",
+                    "gatewayId",
+                    "providerName",
+                    "fields",
+                    "instance",
+                    "groupNames",
+                    "showRoutingAction"
+                ],
+                "properties": {
+                    "orderKey": {
+                        "type": "string"
+                    },
+                    "gatewayId": {
+                        "type": "string"
+                    },
+                    "providerName": {
+                        "type": "string"
+                    },
+                    "fields": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "instance": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "object"
+                        }
+                    },
+                    "groupNames": {
                         "type": "array",
                         "items": {
                             "type": "string"
                         }
                     },
-                    "config": {
-                        "type": "object"
+                    "showRoutingAction": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "AllowedActions": {
+                "type": "object",
+                "required": [
+                    "canView",
+                    "canCreateInstances",
+                    "canEditInstances",
+                    "canDeleteInstances",
+                    "canSetDefaultInstances",
+                    "canManageRouting",
+                    "canTestInstances",
+                    "canReorderInstances"
+                ],
+                "properties": {
+                    "canView": {
+                        "type": "boolean"
                     },
-                    "version": {
-                        "type": "string"
+                    "canCreateInstances": {
+                        "type": "boolean"
+                    },
+                    "canEditInstances": {
+                        "type": "boolean"
+                    },
+                    "canDeleteInstances": {
+                        "type": "boolean"
+                    },
+                    "canSetDefaultInstances": {
+                        "type": "boolean"
+                    },
+                    "canManageRouting": {
+                        "type": "boolean"
+                    },
+                    "canTestInstances": {
+                        "type": "boolean"
+                    },
+                    "canReorderInstances": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -136,6 +235,21 @@
                     }
                 }
             },
+            "Group": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "displayName"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    }
+                }
+            },
             "Instance": {
                 "type": "object",
                 "required": [
@@ -179,6 +293,9 @@
                     "priority": {
                         "type": "integer",
                         "format": "int64"
+                    },
+                    "isLastInstance": {
+                        "type": "boolean"
                     }
                 }
             },
@@ -225,14 +342,6 @@
                         "items": {
                             "$ref": "#/components/schemas/FieldDefinition"
                         }
-                    }
-                }
-            },
-            "PublicCapabilities": {
-                "type": "object",
-                "properties": {
-                    "twofactorgateway": {
-                        "$ref": "#/components/schemas/Capabilities"
                     }
                 }
             },
@@ -317,6 +426,78 @@
                                                             "type": "object"
                                                         }
                                                     }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/ocs/v2.php/apps/twofactor_gateway/admin/screen": {
+            "get": {
+                "operationId": "admin_gateway-get-screen",
+                "summary": "List a screen-ready admin payload with gateways, assignable groups and flattened display items",
+                "description": "This endpoint requires admin access",
+                "tags": [
+                    "admin_gateway"
+                ],
+                "security": [
+                    {
+                        "bearer_auth": []
+                    },
+                    {
+                        "basic_auth": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "groupLimit",
+                        "in": "query",
+                        "description": "Maximum number of groups returned (bounded server-side)",
+                        "schema": {
+                            "type": "integer",
+                            "format": "int64",
+                            "default": 200
+                        }
+                    },
+                    {
+                        "name": "OCS-APIRequest",
+                        "in": "header",
+                        "description": "Required to be true for the API request to pass",
+                        "required": true,
+                        "schema": {
+                            "type": "boolean",
+                            "default": true
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "$ref": "#/components/schemas/AdminScreen"
                                                 }
                                             }
                                         }
@@ -573,6 +754,82 @@
                                 }
                             }
                         }
+                    },
+                    "403": {
+                        "description": "Permission denied for requested group scope",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another change to this gateway is running, or configuration writes are unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -697,6 +954,44 @@
                     },
                     "400": {
                         "description": "Unknown gateway",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Permission denied for this instance",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -930,13 +1225,89 @@
                                 }
                             }
                         }
+                    },
+                    "403": {
+                        "description": "Permission denied for this instance or target group scope",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another change to this gateway is running, or configuration writes are unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             },
             "delete": {
                 "operationId": "admin_gateway-delete-instance",
                 "summary": "Delete a configuration instance",
-                "description": "This endpoint requires admin access",
+                "description": "Deleting the last instance of a gateway also removes its remaining configuration and the two-factor data of all users who set it up; only full admins may do that.\nThis endpoint requires admin access",
                 "tags": [
                     "admin_gateway"
                 ],
@@ -965,6 +1336,19 @@
                         "required": true,
                         "schema": {
                             "type": "string"
+                        }
+                    },
+                    {
+                        "name": "purge",
+                        "in": "query",
+                        "description": "Confirm that deleting the last instance removes the gateway with its users' data",
+                        "schema": {
+                            "type": "integer",
+                            "default": 0,
+                            "enum": [
+                                0,
+                                1
+                            ]
                         }
                     },
                     {
@@ -999,9 +1383,7 @@
                                                 "meta": {
                                                     "$ref": "#/components/schemas/OCSMeta"
                                                 },
-                                                "data": {
-                                                    "type": "object"
-                                                }
+                                                "data": {}
                                             }
                                         }
                                     }
@@ -1075,6 +1457,123 @@
                                                     "properties": {
                                                         "message": {
                                                             "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Permission denied for this instance, or only full admins may delete the last instance",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Removing the gateway failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another change to this gateway is running, configuration writes are unavailable, or deleting the last instance needs purge=true",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        },
+                                                        "needsPurge": {
+                                                            "type": "boolean"
                                                         }
                                                     }
                                                 }
@@ -1240,6 +1739,82 @@
                                 }
                             }
                         }
+                    },
+                    "403": {
+                        "description": "Permission denied for routing changes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another change to this gateway is running, or configuration writes are unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1332,23 +1907,8 @@
                                                 },
                                                 "data": {
                                                     "type": "object",
-                                                    "required": [
-                                                        "success",
-                                                        "message"
-                                                    ],
-                                                    "properties": {
-                                                        "success": {
-                                                            "type": "boolean"
-                                                        },
-                                                        "message": {
-                                                            "type": "string"
-                                                        },
-                                                        "accountInfo": {
-                                                            "type": "object",
-                                                            "additionalProperties": {
-                                                                "type": "string"
-                                                            }
-                                                        }
+                                                    "additionalProperties": {
+                                                        "type": "object"
                                                     }
                                                 }
                                             }
@@ -1398,6 +1958,39 @@
                     },
                     "400": {
                         "description": "Gateway not complete or unknown gateway",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "additionalProperties": {
+                                                        "type": "object"
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Permission denied for this instance",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1530,6 +2123,44 @@
                     },
                     "400": {
                         "description": "Unknown gateway, invalid provider, or interactive setup unsupported",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Permission denied for admin-only setup fields",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1709,6 +2340,44 @@
                                 }
                             }
                         }
+                    },
+                    "403": {
+                        "description": "Interactive setup session belongs to a different actor",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1742,6 +2411,14 @@
                                     "sessionId": {
                                         "type": "string",
                                         "description": "Interactive setup session id"
+                                    },
+                                    "input": {
+                                        "type": "object",
+                                        "default": {},
+                                        "description": "Optional setup context used to resolve catalog providers",
+                                        "additionalProperties": {
+                                            "type": "string"
+                                        }
                                     }
                                 }
                             }
@@ -1840,6 +2517,44 @@
                                 }
                             }
                         }
+                    },
+                    "403": {
+                        "description": "Interactive setup session belongs to a different actor",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "ocs"
+                                    ],
+                                    "properties": {
+                                        "ocs": {
+                                            "type": "object",
+                                            "required": [
+                                                "meta",
+                                                "data"
+                                            ],
+                                            "properties": {
+                                                "meta": {
+                                                    "$ref": "#/components/schemas/OCSMeta"
+                                                },
+                                                "data": {
+                                                    "type": "object",
+                                                    "required": [
+                                                        "message"
+                                                    ],
+                                                    "properties": {
+                                                        "message": {
+                                                            "type": "string"
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1892,7 +2607,7 @@
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found or invalid gateway",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1910,7 +2625,7 @@
                         }
                     },
                     "503": {
-                        "description": "Gateway wasn't configured yed",
+                        "description": "Gateway wasn't configured yet",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1962,13 +2677,13 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object"
+                                    "$ref": "#/components/schemas/State"
                                 }
                             }
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found, invalid gateway or verification failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2064,7 +2779,7 @@
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found, invalid gateway or verification failed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2151,7 +2866,7 @@
                         }
                     },
                     "400": {
-                        "description": "User not found",
+                        "description": "User not found, invalid gateway or verification failed",
                         "content": {
                             "application/json": {
                                 "schema": {
