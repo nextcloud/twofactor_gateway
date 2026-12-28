@@ -64,7 +64,7 @@ class Gateway extends AGateway implements IInteractiveSetupGateway, ITestResultE
 				new FieldDefinition(
 					field: 'url',
 					prompt: 'Please enter the URL of the Signal gateway (leave blank to use default):',
-					default: 'http://localhost:5000',
+					default: 'http://localhost:9922',
 				),
 				new FieldDefinition(
 					field: 'account',
