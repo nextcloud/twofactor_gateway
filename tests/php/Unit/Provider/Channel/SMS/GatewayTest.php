@@ -16,6 +16,7 @@ use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\Drivers\Sms77Io;
 use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
+use OCP\Http\Client\IResponse;
 use PHPUnit\Framework\MockObject\MockObject;
 use Symfony\Component\Console\Input\ArrayInput;
 use Symfony\Component\Console\Output\BufferedOutput;
@@ -55,5 +56,32 @@ final class GatewayTest extends AppTestCase {
 			'secret-key',
 			$appConfig->getValueString(Application::APP_ID, 'sms77io_api_key'),
 		);
+	}
+
+	public function testSendUsesTheConfigurationOfTheInstance(): void {
+		$appConfig = $this->makeInMemoryAppConfig();
+		$response = $this->createMock(IResponse::class);
+		$response->method('getStatusCode')->willReturn(200);
+		$response->method('getBody')->willReturn('100');
+		$usedKeys = [];
+		$client = $this->createMock(IClient::class);
+		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$usedKeys, $response): IResponse {
+			$usedKeys[] = $options['headers']['X-Api-Key'];
+			return $response;
+		});
+		$clientService = $this->createMock(IClientService::class);
+		$clientService->method('newClient')->willReturn($client);
+		$provider = new Sms77Io($clientService);
+		$provider->setAppConfig($appConfig);
+		$provider->setApiKey('primary');
+		$factory = $this->createMock(Factory::class);
+		$factory->method('get')->willReturn($provider);
+		$gateway = new Gateway($appConfig, $factory);
+		$gateway->setProvider('sms77io');
+
+		$gateway->withRuntimeConfig(['api_key' => 'instance'])->send('+4912345', 'code');
+		$gateway->send('+4912345', 'code');
+
+		$this->assertSame(['instance', 'primary'], $usedKeys);
 	}
 }
