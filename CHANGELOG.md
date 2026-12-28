@@ -15,6 +15,13 @@ Types of changes:
 - *Fixed* for any bug fixes.
 - *Security* in case of vulnerabilities. 
 
+## 5.1.3 - 2026-12-28
+### Security
+- Require the second factor before the verified identifier of a gateway can be changed or a gateway can be enabled. Setup during login remains available only to users without a two-factor provider. Reported by nursoda.
+
+### Changed
+- Updated translations from Transifex.
+
 ## 5.1.2 - 2026-12-05
 ### Added
 - Include the instance name and an origin-bound one-time code line in authentication messages [#1399](https://github.com/nextcloud/twofactor_gateway/pull/1399).
