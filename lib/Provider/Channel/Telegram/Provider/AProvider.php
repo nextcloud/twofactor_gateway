@@ -29,16 +29,4 @@ abstract class AProvider extends AbstractChannelAProvider implements IProvider {
 
 	#[\Override]
 	abstract public function cliConfigure(InputInterface $input, OutputInterface $output): int;
-
-	/**
-	 * Clone provider with an ephemeral runtime configuration.
-	 *
-	 * @param array<string, string> $config
-	 */
-	public function withRuntimeConfig(array $config): static {
-		$clone = clone $this;
-		$clone->runtimeConfig = $config;
-		return $clone;
-	}
-
 }

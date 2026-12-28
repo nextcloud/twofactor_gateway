@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\Drivers;
 
 use Exception;
+use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\AProvider;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
@@ -55,7 +56,11 @@ class ClickatellPortal extends AProvider {
 	public function send(string $identifier, string $message) {
 		try {
 			$from = $this->getFrom();
-			$from = !is_null($from) ? sprintf('&from=%s', urlencode($from)) : '';
+		} catch (ConfigurationException) {
+			$from = '';
+		}
+		$from = $from !== '' ? sprintf('&from=%s', urlencode($from)) : '';
+		try {
 			$response = $this->client->get(vsprintf('https://platform.clickatell.com/messages/http/send?apiKey=%s&to=%s&content=%s%s', [
 				urlencode($this->getApikey()),
 				urlencode($identifier),
