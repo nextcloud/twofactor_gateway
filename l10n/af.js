@@ -1,6 +1,7 @@
 OC.L10N.register(
     "twofactor_gateway",
     {
+    "Disabled" : "Disabled",
     "Delete" : "Skrap",
     "Groups" : "Groepe",
     "Save" : "Stoor",
@@ -10,6 +11,7 @@ OC.L10N.register(
     "Close" : "Close",
     "Device" : "Toestel",
     "Phone number" : "Foonnommer",
+    "Back" : "Terug",
     "Continue" : "Gaan voort",
     "Language" : "Taal",
     "Retry" : "Herprobeer",

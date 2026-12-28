@@ -63,8 +63,7 @@ export function resolveGatewayId(params: {
 		}
 
 		const parent = params.gateways.find((gateway) =>
-			(gateway.providerCatalog ?? []).some((provider) => provider.id === hint),
-		)
+			(gateway.providerCatalog ?? []).some((provider) => provider.id === hint))
 		if (parent) {
 			return parent.id
 		}
