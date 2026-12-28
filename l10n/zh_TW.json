@@ -13,7 +13,7 @@
     "Authentication failed with WhatsApp API. Please verify username/password or log in again." : "WhatsApp API 驗證失敗。請確認使用者名稱/密碼或重新登入。",
     "WhatsApp device not found or not connected. Please reconfigure the device." : "找不到 WhatsApp 裝置或未連線。請重新設定裝置。",
     "Two-Factor Gateway: WhatsApp authentication failed" : "兩步驟驗證閘道：WhatsApp 驗證失敗",
-    "Two-Factor Gateway cannot send WhatsApp verification codes until this is fixed. Reconfigure the GoWhatsApp gateway from the command line using: occ twofactorauth:gateway:configure gowhatsapp" : "在問題解決之前，兩步驟驗證閘道無法發送 WhatsApp 驗證碼。請透過命令列重新設定 GoWhatsApp 閘道，使用以下指令：occ twofactorauth:gateway:configure gowhatsapp",
+    "Two-Factor Gateway cannot send WhatsApp verification codes until this is fixed. Reconfigure the GoWhatsApp gateway from the command line using: occ twofactorauth:gateway:configure gowhatsapp" : "在問題解決之前，兩步驟驗證閘道無法傳送 WhatsApp 驗證碼。請透過命令列重新設定 GoWhatsApp 閘道，使用以下指令：occ twofactorauth:gateway:configure gowhatsapp",
     "Two-Factor Gateway: WhatsApp session is unstable" : "兩步驟驗證閘道：WhatsApp 工作階段不穩定",
     "WhatsApp session warning: %s" : "WhatsApp 工作階段警告：%s",
     "The WhatsApp session is unstable and may require re-authentication soon. Monitor the session and reconfigure the GoWhatsApp gateway if needed." : "WhatsApp 工作階段不穩定，可能很快需要重新驗證。請監控工作階段，並在必要時重新設定 GoWhatsApp 閘道。",
@@ -50,7 +50,7 @@
     "Phone number" : "電話號碼",
     "Back" : "返回",
     "Continue" : "繼續",
-    "e.g. {templateName}" : "例如 {templateName}",
+    "e.g. {templateName}" : "例如：{templateName}",
     "Language:" : "語言：",
     "Status:" : "狀態：",
     "Header" : "檔案標頭",
@@ -70,8 +70,8 @@
     "Disable" : "停用",
     "Authentication code" : "驗證碼",
     "Submit" : "提交",
-    "An access code has been sent to %s" : "一個驗証碼已經發送到 %s",
-    "Error while sending the Message. Please try again later or contact the administrator." : "發送簡訊出錯。請重試或聯絡系統管理員。",
+    "An access code has been sent to %s" : "一個驗證碼已經傳送到 %s",
+    "Error while sending the Message. Please try again later or contact the administrator." : "傳送簡訊時發生錯誤。請重試或聯絡系統管理員。",
     "Your phone number has changed and had not been re-verified. Use a different two-factor mechanism or contact your admin." : "你的電話號碼已經更改，但尚未重新驗證，請使用不同的兩步驟驗證機制或者聯絡你的管理者。"
 },"pluralForm" :"nplurals=1; plural=0;"
 }

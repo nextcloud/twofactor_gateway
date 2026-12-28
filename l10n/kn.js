@@ -11,6 +11,7 @@ OC.L10N.register(
     "Close" : "ಮುಚ್ಚು",
     "Continue" : "﻿ಮುಂದುವರಿಸಿ",
     "Language" : "﻿ಭಾಷೆ",
+    "Retry" : "Retry",
     "Disable" : "﻿ನಿಷ್ಕ್ರಿಯಗೊಳಿಸಿ"
 },
 "nplurals=2; plural=(n > 1);");

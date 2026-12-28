@@ -2,6 +2,7 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Enabled" : "Yoqilgan",
+    "Disabled" : "Disabled",
     "Edit" : "Tahrirlash",
     "Delete" : "Oʻchirish",
     "Groups" : "Groups",

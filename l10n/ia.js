@@ -2,6 +2,7 @@ OC.L10N.register(
     "twofactor_gateway",
     {
     "Enabled" : "Activate",
+    "Disabled" : "Disabled",
     "Edit" : "Modificar",
     "Delete" : "Deler",
     "Groups" : "Gruppos",
@@ -12,7 +13,9 @@ OC.L10N.register(
     "Device" : "Dispositivo",
     "Phone number" : "Numero de telephono",
     "Back" : "Retro",
+    "Continue" : "Continue",
     "Language" : "Lingua",
+    "Retry" : "Retry",
     "Confirm" : "Confirmar",
     "Disable" : "Disactivar",
     "Authentication code" : "Codice de authentication",
