@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Provider;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\PhoneNumberMask;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -56,6 +58,7 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 		protected IInitialState $initialState,
 		private GatewayDispatchService $gatewayDispatchService,
 		private GatewayRuntimeAvailabilityService $gatewayRuntimeAvailabilityService,
+		private AuditLogger $auditLogger,
 	) {
 		$this->gateway = $this->gatewayFactory->get($this->getGatewayName());
 	}
@@ -176,8 +179,13 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 	#[\Override]
 	public function disableFor(IUser $user) {
 		$state = $this->stateStorage->get($user, $this->getGatewayName());
-		if ($state->getState() === StateStorage::STATE_ENABLED) {
+		// A user who is changing their identifier is in the verifying state while the gateway is still enabled
+		if ($state->getState() !== StateStorage::STATE_DISABLED) {
 			$this->stateStorage->persist($state->disabled($user, $this->getGatewayName()));
+			$this->auditLogger->log(Operation::ProviderDisabled, 'Two-factor gateway "%s" disabled for user "%s"', [
+				'gateway' => $this->getGatewayName(),
+				'userId' => $user->getUID(),
+			]);
 		}
 	}
 }

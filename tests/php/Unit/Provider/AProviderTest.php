@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Provider;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
 use OCA\TwoFactorGateway\Provider\Channel\Signal\Provider as SignalProvider;
 use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider as SMSProvider;
 use OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider as TelegramProvider;
@@ -129,6 +130,7 @@ class AProviderTest extends TestCase {
 				$this->createMock(IInitialState::class),
 				$dispatch,
 				$this->createMock(GatewayRuntimeAvailabilityService::class),
+				$this->createStub(AuditLogger::class),
 			);
 
 			$this->assertSame($template, $provider->getTemplate($user));

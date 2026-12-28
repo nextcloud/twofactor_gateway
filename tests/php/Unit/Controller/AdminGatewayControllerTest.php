@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Controller;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Controller\AdminGatewayController;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Exception\GatewayBusyException;
@@ -66,6 +68,7 @@ class AdminGatewayControllerTest extends TestCase {
 	private IUserSession&MockObject $userSession;
 	private GatewayRemovalService&MockObject $gatewayRemovalService;
 	private bool $gatewayBusy = false;
+	private AuditLogger&MockObject $auditLogger;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -81,6 +84,7 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->gatewayPermissionService = $this->createMock(GatewayPermissionService::class);
 		$this->userSession = $this->createMock(IUserSession::class);
 		$this->gatewayRemovalService = $this->createMock(GatewayRemovalService::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnCallback(static fn (string $text, array $parameters = []): string => vsprintf($text, $parameters));
 		$this->resolvedViewScope = GatewayViewScope::ADMIN;
@@ -118,6 +122,7 @@ class AdminGatewayControllerTest extends TestCase {
 			$this->userSession,
 			$this->gatewayRemovalService,
 			$l10n,
+			$this->auditLogger,
 		);
 	}
 
@@ -934,6 +939,7 @@ class AdminGatewayControllerTest extends TestCase {
 		$this->gatewayInteractiveSetupSessionService->expects($this->once())
 			->method('claim')
 			->with($this->actor, 'gowhatsapp', 'abc');
+		$this->auditLogger->expects($this->never())->method('log');
 		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
 
 		$response = $this->controller->startInteractiveSetup('gowhatsapp', ['base_url' => 'https://wa.example.com']);
@@ -956,6 +962,7 @@ class AdminGatewayControllerTest extends TestCase {
 				'sessionId' => 'session-1',
 				'step' => 'pairing',
 			]);
+		$this->auditLogger->expects($this->never())->method('log');
 		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
 
 		$response = $this->controller->interactiveSetupStep('gowhatsapp', 'session-1', 'poll_pairing', []);
@@ -975,6 +982,7 @@ class AdminGatewayControllerTest extends TestCase {
 		$gateway->method('interactiveSetupCancel')->with('session-1')->willReturn([
 			'status' => 'cancelled',
 		]);
+		$this->auditLogger->expects($this->never())->method('log');
 		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
 
 		$response = $this->controller->cancelInteractiveSetup('gowhatsapp', 'session-1');
@@ -1012,11 +1020,51 @@ class AdminGatewayControllerTest extends TestCase {
 				'status' => 'done',
 			]);
 		$this->gatewayFactory->method('get')->with('gowhatsapp')->willReturn($gateway);
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::InteractiveSetupCompleted, 'Interactive setup of gateway "%s" completed', ['gateway' => 'gowhatsapp']);
 
 		$response = $this->controller->interactiveSetupStep('gowhatsapp', 'session-1', 'poll_pairing', []);
 
 		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 		$this->assertSame('done', $response->getData()['status']);
+	}
+
+	public function testStartInteractiveSetupLogsSetupThatCompletesImmediately(): void {
+		$gateway = $this->makeInteractiveGatewayMock('signal');
+		$gateway->method('interactiveSetupStart')->willReturn(['status' => 'done', 'config' => ['url' => 'https://signal.example.com']]);
+		$this->gatewayFactory->method('get')->with('signal')->willReturn($gateway);
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::InteractiveSetupCompleted, 'Interactive setup of gateway "%s" completed', ['gateway' => 'signal']);
+
+		$response = $this->controller->startInteractiveSetup('signal', ['url' => 'https://signal.example.com']);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testInteractiveSetupStepLogsCompletedStep(): void {
+		$gateway = $this->makeInteractiveGatewayMock('whatsapp');
+		$gateway->method('interactiveSetupStep')->willReturn(['status' => 'ok', 'step' => 'complete']);
+		$this->gatewayFactory->method('get')->with('whatsapp')->willReturn($gateway);
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::InteractiveSetupCompleted, $this->anything(), ['gateway' => 'whatsapp']);
+
+		$response = $this->controller->interactiveSetupStep('whatsapp', 'session-1', 'confirm', []);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
+	}
+
+	public function testInteractiveSetupStepErrorIsNotLogged(): void {
+		$gateway = $this->makeInteractiveGatewayMock('whatsapp');
+		$gateway->method('interactiveSetupStep')->willReturn(['status' => 'error', 'message' => 'Pairing failed']);
+		$this->gatewayFactory->method('get')->with('whatsapp')->willReturn($gateway);
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$response = $this->controller->interactiveSetupStep('whatsapp', 'session-1', 'confirm', []);
+
+		$this->assertSame(Http::STATUS_OK, $response->getStatus());
 	}
 
 	public function testCancelInteractiveSetupReturns403WhenSessionBelongsToAnotherActor(): void {

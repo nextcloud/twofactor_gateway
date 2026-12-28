@@ -9,6 +9,9 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Service;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
+use OCA\TwoFactorGateway\Exception\GatewayChangedException;
 use OCA\TwoFactorGateway\Exception\GatewayLastInstancePermissionDeniedException;
 use OCA\TwoFactorGateway\Exception\GatewayPurgeConfirmationRequiredException;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
@@ -34,11 +37,12 @@ class GatewayRemovalServiceTest extends AppTestCase {
 	private GatewayPurgeService&MockObject $purge;
 	private GatewayConfigurationSyncService&MockObject $sync;
 	private GatewayRemovalService $service;
+	private AuditLogger&MockObject $auditLogger;
 
 	protected function setUp(): void {
 		parent::setUp();
 		$appConfig = $this->makeInMemoryAppConfig();
-		$this->config = new GatewayConfigService($appConfig, $this->createStub(Factory::class));
+		$this->config = new GatewayConfigService($appConfig, $this->createStub(Factory::class), $this->createStub(AuditLogger::class));
 		$groups = $this->createStub(IGroupManager::class);
 		$groups->method('isAdmin')->willReturnCallback(static fn (string $id): bool => $id === 'admin');
 		$groups->method('isDelegatedAdmin')->willReturnCallback(static fn (string $id): bool => $id === 'delegate');
@@ -48,6 +52,7 @@ class GatewayRemovalServiceTest extends AppTestCase {
 		$subAdmin->method('getSubAdminsGroups')->willReturn([$group]);
 		$this->purge = $this->createMock(GatewayPurgeService::class);
 		$this->sync = $this->createMock(GatewayConfigurationSyncService::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 		$lock = $this->createStub(GatewayLock::class);
 		$lock->method('run')->willReturnCallback(static fn (string $name, callable $callback): mixed => $callback());
 		$this->service = new GatewayRemovalService(
@@ -57,6 +62,7 @@ class GatewayRemovalServiceTest extends AppTestCase {
 			$this->purge,
 			$this->sync,
 			$lock,
+			$this->auditLogger,
 		);
 	}
 
@@ -80,6 +86,8 @@ class GatewayRemovalServiceTest extends AppTestCase {
 		$this->purge->expects($this->never())->method('purge');
 		$this->sync->expects($this->once())->method('syncAfterConfigurationChange')->with($gateway);
 
+		$this->auditLogger->expects($this->never())->method('log');
+
 		$this->service->deleteInstance($this->actor('delegate'), $gateway, $second['id'], false);
 
 		$this->assertSame([$first], $this->config->listInstances($gateway));
@@ -90,6 +98,8 @@ class GatewayRemovalServiceTest extends AppTestCase {
 		$record = $this->config->createInstance($gateway, 'Last', []);
 		$this->purge->expects($this->never())->method('purge');
 		$this->sync->expects($this->never())->method('syncAfterConfigurationChange');
+
+		$this->auditLogger->expects($this->never())->method('log');
 
 		try {
 			$this->service->deleteInstance($this->actor('admin'), $gateway, $record['id'], false);
@@ -104,6 +114,8 @@ class GatewayRemovalServiceTest extends AppTestCase {
 		$record = $this->config->createInstance($gateway, 'Last', [], ['team']);
 		$this->purge->expects($this->never())->method('purge');
 		$this->sync->expects($this->never())->method('syncAfterConfigurationChange');
+
+		$this->auditLogger->expects($this->never())->method('log');
 
 		try {
 			$this->service->deleteInstance($this->actor('delegate'), $gateway, $record['id'], true);
@@ -120,6 +132,28 @@ class GatewayRemovalServiceTest extends AppTestCase {
 		$this->purge->expects($this->once())->method('syncAfterPurge')->with('whatsapp');
 		$this->sync->expects($this->never())->method('syncAfterConfigurationChange');
 
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::GatewayRemoved, 'Gateway "%s" removed, %s user(s) lost it as second factor', ['gateway' => 'whatsapp', 'enabledUsers' => 0]);
+
 		$this->service->deleteInstance($this->actor('admin'), $gateway, $record['id'], true);
+	}
+
+	public function testRemoveGatewayLogsHowManyUsersLostTheSecondFactor(): void {
+		$impact = new GatewayPurgeImpact(['alice', 'bob'], ['carol'], ['signal:a', 'signal:b']);
+		$this->purge->expects($this->once())->method('purge')->with('signal', null)->willReturn($impact);
+		$this->auditLogger->expects($this->once())
+			->method('log')
+			->with(Operation::GatewayRemoved, 'Gateway "%s" removed, %s user(s) lost it as second factor', ['gateway' => 'signal', 'enabledUsers' => 2]);
+
+		$this->assertSame($impact, $this->service->removeGateway('signal'));
+	}
+
+	public function testFailedRemoveGatewayIsNotLogged(): void {
+		$this->purge->method('purge')->willThrowException(new GatewayChangedException('changed'));
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->expectException(GatewayChangedException::class);
+		$this->service->removeGateway('signal');
 	}
 }

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Controller;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
 use OCA\TwoFactorGateway\Controller\SettingsController;
 use OCA\TwoFactorGateway\Exception\VerificationException;
 use OCA\TwoFactorGateway\Provider\Factory as ProviderFactory;
@@ -65,6 +66,7 @@ class SettingsControllerTest extends TestCase {
 			$this->createStub(GatewayInstanceRegistry::class),
 			$this->createStub(GatewayLock::class),
 			$this->createStub(GatewayRuntimeAvailabilityService::class),
+			$this->createStub(AuditLogger::class),
 		);
 	}
 

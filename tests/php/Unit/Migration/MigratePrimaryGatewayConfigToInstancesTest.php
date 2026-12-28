@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Tests\Unit\Migration;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
 use OCA\TwoFactorGateway\Migration\Version4000Date20260414093000;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
@@ -29,7 +30,7 @@ class MigratePrimaryGatewayConfigToInstancesTest extends AppTestCase {
 		parent::setUp();
 		$appConfig = $this->makeInMemoryAppConfig();
 		$this->gatewayFactory = $this->createMock(GatewayFactory::class);
-		$this->service = new GatewayConfigService($appConfig, $this->gatewayFactory);
+		$this->service = new GatewayConfigService($appConfig, $this->gatewayFactory, $this->createStub(AuditLogger::class));
 	}
 
 	private function makeGatewayMock(string $id, array $fieldDefs): IGateway&MockObject {

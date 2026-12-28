@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Service;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
+use OCA\TwoFactorGateway\AuditLog\Operation;
 use OCA\TwoFactorGateway\Exception\GatewayLastInstancePermissionDeniedException;
 use OCA\TwoFactorGateway\Exception\GatewayPurgeConfirmationRequiredException;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
@@ -23,6 +25,7 @@ class GatewayRemovalService {
 		private GatewayPurgeService $purgeService,
 		private GatewayConfigurationSyncService $syncService,
 		private GatewayLock $gatewayLock,
+		private AuditLogger $auditLogger,
 	) {
 	}
 
@@ -32,6 +35,7 @@ class GatewayRemovalService {
 
 	public function removeGateway(string $gatewayName, ?GatewayPurgeImpact $expected = null): GatewayPurgeImpact {
 		$impact = $this->gatewayLock->run($gatewayName, fn (): GatewayPurgeImpact => $this->purgeService->purge($gatewayName, $expected));
+		$this->logGatewayRemoved($gatewayName, $impact);
 		$this->purgeService->syncAfterPurge($gatewayName);
 		return $impact;
 	}
@@ -60,7 +64,14 @@ class GatewayRemovalService {
 		if (!$purge) {
 			throw new GatewayPurgeConfirmationRequiredException();
 		}
-		$this->purgeService->purge($gatewayName);
+		$this->logGatewayRemoved($gatewayName, $this->purgeService->purge($gatewayName));
 		return true;
+	}
+
+	private function logGatewayRemoved(string $gatewayName, GatewayPurgeImpact $impact): void {
+		$this->auditLogger->log(Operation::GatewayRemoved, 'Gateway "%s" removed, %s user(s) lost it as second factor', [
+			'gateway' => $gatewayName,
+			'enabledUsers' => count($impact->enabledUsers),
+		]);
 	}
 }

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Provider\Channel\Telegram;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
 use OCA\TwoFactorGateway\Provider\Channel\Telegram\Provider;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
@@ -55,6 +56,7 @@ class ProviderTest extends TestCase {
 			$this->initialState,
 			$this->createMock(GatewayDispatchService::class),
 			$this->createMock(GatewayRuntimeAvailabilityService::class),
+			$this->createStub(AuditLogger::class),
 		);
 	}
 

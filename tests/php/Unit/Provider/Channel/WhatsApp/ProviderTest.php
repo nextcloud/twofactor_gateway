@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Provider\Channel\WhatsApp;
 
+use OCA\TwoFactorGateway\AuditLog\AuditLogger;
 use OCA\TwoFactorGateway\Provider\Channel\WhatsApp\Provider;
 use OCA\TwoFactorGateway\Provider\Gateway\Factory as GatewayFactory;
 use OCA\TwoFactorGateway\Provider\Gateway\IGateway;
@@ -49,6 +50,7 @@ class ProviderTest extends TestCase {
 			$this->createMock(IInitialState::class),
 			$this->createMock(GatewayDispatchService::class),
 			$availability,
+			$this->createStub(AuditLogger::class),
 		);
 
 		$personal = $provider->getPersonalSettings($user);
@@ -89,6 +91,7 @@ class ProviderTest extends TestCase {
 			$this->createMock(IInitialState::class),
 			$dispatch,
 			$this->createMock(GatewayRuntimeAvailabilityService::class),
+			$this->createStub(AuditLogger::class),
 		);
 
 		$this->assertInstanceOf(ITemplate::class, $provider->getTemplate($user));
