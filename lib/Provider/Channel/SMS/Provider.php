@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\TwoFactorGateway\Provider\Channel\SMS;
 
 use OCA\TwoFactorGateway\Provider\AProvider;
+use OCP\IRequest;
+use OCP\Server;
 
 class Provider extends AProvider {
 
@@ -21,5 +23,14 @@ class Provider extends AProvider {
 	#[\Override]
 	public function getDescription(): string {
 		return $this->l10n->t('Authenticate via SMS');
+	}
+
+	/** Origin-bound one-time code line, see https://wicg.github.io/sms-one-time-codes/ */
+	#[\Override]
+	protected function getMessageSuffix(string $secret): string {
+		// Strip the port: the origin-bound line expects a bare host
+		$host = preg_replace('/:\d+$/', '', Server::get(IRequest::class)->getServerHost());
+
+		return "\n\n@" . $host . ' #' . $secret;
 	}
 }
