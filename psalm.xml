@@ -37,6 +37,7 @@
 		<directory name="vendor/nextcloud/ocp" />
 	</extraFiles>
 	<stubs>
+		<file name="tests/stubs/madelineproto.php" />
 		<file name="tests/stubs/oc_hooks_emitter.php" />
 	</stubs>
 </psalm>

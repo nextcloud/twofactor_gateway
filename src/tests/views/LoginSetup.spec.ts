@@ -40,6 +40,10 @@ vi.mock('@nextcloud/router', () => ({
 		(acc, [key, value]) => acc.replace(`{${key}}`, value),
 		url,
 	),
+	generateUrl: (url: string, params: Record<string, string> = {}) => Object.entries(params).reduce(
+		(acc, [key, value]) => acc.replace(`{${key}}`, value),
+		url,
+	),
 }))
 
 vi.mock('dompurify', () => ({
@@ -174,7 +178,7 @@ describe.each([
 		await flushPromises()
 
 		expect(axios.post).toHaveBeenLastCalledWith(
-			'/apps/twofactor_gateway/settings/signal/verification/' + step,
+			`/apps/twofactor_gateway/${name === 'LoginSetup' ? 'login-setup' : 'settings'}/signal/verification/${step}`,
 			step === 'start' ? { identifier } : { verificationCode: identifier },
 		)
 		expect(wrapper.text()).toContain(message)
