@@ -15,7 +15,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/** @psalm-suppress UndefinedClass */
 #[AsCommand(name: 'telegram:reset-login', description: 'Reset Telegram login state for current session directory')]
 class ResetLogin extends AbstractMadelineCommand {
 	#[\Override]

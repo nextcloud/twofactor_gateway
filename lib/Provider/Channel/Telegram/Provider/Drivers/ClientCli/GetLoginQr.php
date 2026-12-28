@@ -16,7 +16,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/** @psalm-suppress UndefinedClass */
 #[AsCommand(name: 'telegram:get-login-qr', description: 'Get Telegram login QR data for client authentication')]
 class GetLoginQr extends AbstractMadelineCommand {
 	#[\Override]

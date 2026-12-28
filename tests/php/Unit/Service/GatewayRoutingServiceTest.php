@@ -196,6 +196,24 @@ class GatewayRoutingServiceTest extends AppTestCase {
 		$this->assertSame('telegram-instance', $candidates[0]->publicInstanceId);
 	}
 
+	public function testTransportOnlyInstanceRemainsDirectlyResolvableButIsExcludedFromAuthenticationRouting(): void {
+		$gateway = $this->createMockForIntersectionOfInterfaces([
+			\OCA\TwoFactorGateway\Provider\Gateway\IGateway::class,
+			\OCA\TwoFactorGateway\Provider\Gateway\IAuthenticationGateway::class,
+		]);
+		$gateway->method('getProviderId')->willReturn('whatsappbusiness');
+		$gateway->method('supportsAuthentication')->willReturnCallback(static fn (array $config): bool => isset($config['template_name']));
+		$this->gatewayFactory->method('get')->with('whatsappbusiness')->willReturn($gateway);
+		$transport = $this->makeInstance('transport', 'Transport only', true, '2026-01-01', [], 100);
+		$otp = $this->makeInstance('auth', 'OTP', false, '2026-01-01', [], 0);
+		$otp['config']['template_name'] = 'auth';
+		$this->gatewayConfigService->method('listInstances')->with($gateway)->willReturn([$transport, $otp]);
+		$user = $this->createMock(IUser::class);
+		$this->groupManager->method('getUserGroupIds')->willReturn([]);
+		$this->assertSame(['transport', 'auth'], array_map(static fn ($candidate): string => $candidate->instance->id, $this->service->listResolvedInstances('whatsappbusiness')));
+		$this->assertSame(['auth'], array_map(static fn ($candidate): string => $candidate->instance->id, $this->service->resolveCandidatesForUser($user, 'whatsappbusiness')));
+	}
+
 	/**
 	 * @param list<string> $groupIds
 	 * @return array{id: string, label: string, default: bool, createdAt: string, config: array{base_url: string}, isComplete: bool, groupIds: list<string>, priority: int}
