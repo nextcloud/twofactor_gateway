@@ -11,7 +11,7 @@ namespace OCA\TwoFactorGateway\Provider\Channel\SMS;
 
 use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
-use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\IProvider;
+use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\AProvider;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
 use OCA\TwoFactorGateway\Provider\Settings;
 use OCP\IAppConfig;
@@ -31,7 +31,11 @@ class Gateway extends AGateway {
 
 	#[\Override]
 	public function send(string $identifier, string $message, array $extra = []): void {
-		$this->getProvider()->send($identifier, $message);
+		$provider = $this->getProvider();
+		if ($this->runtimeConfig !== null) {
+			$provider = $provider->withRuntimeConfig($this->runtimeConfig);
+		}
+		$provider->send($identifier, $message);
 	}
 
 	#[\Override]
@@ -131,7 +135,7 @@ class Gateway extends AGateway {
 		}
 	}
 
-	public function getProvider(string $providerName = ''): IProvider {
+	public function getProvider(string $providerName = ''): AProvider {
 		if ($providerName) {
 			$this->setProvider($providerName);
 		}
