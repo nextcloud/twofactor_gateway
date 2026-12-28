@@ -16,6 +16,15 @@ use OCP\Server;
 use Symfony\Component\Console\Input\ArrayInput;
 
 class ConfigureTest extends \OCA\TwoFactorGateway\Tests\Unit\Command\ConsoleCommandTestCase {
+	/** Answers for the fields that a provider validates; any text is accepted for the others. */
+	private const VALIDATED_FIELD_VALUES = [
+		'generic_http' => [
+			'url' => 'https://sms.example.com/send',
+			'format' => 'json',
+			'headers' => 'X-Api-Key=secret',
+			'parameters' => 'sender=Nextcloud',
+		],
+	];
 
 	public function testConfigureSmsProviders(): void {
 		$this->makeInMemoryAppConfig();
@@ -47,7 +56,7 @@ class ConfigureTest extends \OCA\TwoFactorGateway\Tests\Unit\Command\ConsoleComm
 			$inputStream = [(string)$smsGatewayIndex, (string)$index];
 			$fields = [];
 			foreach ($gatewaySettings->fields as $field) {
-				$inputStream[] = 'some_value';
+				$inputStream[] = self::VALIDATED_FIELD_VALUES[$gatewaySettings->id][$field->field] ?? 'some_value';
 				$fields[] = $gatewaySettings->id . '_' . $field->field;
 			}
 

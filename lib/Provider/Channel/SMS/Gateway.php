@@ -13,6 +13,7 @@ use OCA\TwoFactorGateway\AppInfo\Application;
 use OCA\TwoFactorGateway\Exception\ConfigurationException;
 use OCA\TwoFactorGateway\Provider\Channel\SMS\Provider\IProvider;
 use OCA\TwoFactorGateway\Provider\Gateway\AGateway;
+use OCA\TwoFactorGateway\Provider\Gateway\IGatewayConfigurationValidator;
 use OCA\TwoFactorGateway\Provider\Settings;
 use OCP\IAppConfig;
 use Symfony\Component\Console\Helper\QuestionHelper;
@@ -21,7 +22,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Question\ChoiceQuestion;
 use Symfony\Component\Console\Question\Question;
 
-class Gateway extends AGateway {
+class Gateway extends AGateway implements IGatewayConfigurationValidator {
 	public function __construct(
 		public IAppConfig $appConfig,
 		private Factory $smsProviderFactory,
@@ -51,26 +52,47 @@ class Gateway extends AGateway {
 		$selectedIndex = array_search($name, $names);
 
 		$provider = $providers[$selectedIndex];
+		$fields = $provider->getSettings()->fields;
+
+		$answers = [];
+		foreach ($fields as $field) {
+			$answers[$field->field] = (string)$helper->ask($input, $output, new Question($field->prompt . ' ', $field->default));
+		}
+
+		if ($provider instanceof IGatewayConfigurationValidator) {
+			try {
+				$answers = $provider->validateConfiguration($answers);
+			} catch (\InvalidArgumentException $e) {
+				$output->writeln('<error>' . $e->getMessage() . '</error>');
+				return 1;
+			}
+		}
+
 		$this->setProvider($provider->getSettings()->id);
-
-		foreach ($provider->getSettings()->fields as $field) {
-			$id = $field->field;
-			$prompt = $field->prompt . ' ';
-			$defaultVal = $field->default ?? null;
-			$optional = (bool)($field->optional ?? false);
-
-			$answer = (string)$helper->ask($input, $output, new Question($prompt, $defaultVal));
-
-			if ($optional && $answer === '') {
-				$method = 'delete' . $this->toCamel($id);
+		foreach ($fields as $field) {
+			$answer = $answers[$field->field];
+			if ($field->optional && $answer === '') {
+				$method = 'delete' . $this->toCamel($field->field);
 				$provider->{$method}();
 				continue;
 			}
 
-			$method = 'set' . $this->toCamel($id);
+			$method = 'set' . $this->toCamel($field->field);
 			$provider->{$method}($answer);
 		}
 		return 0;
+	}
+
+	#[\Override]
+	public function validateConfiguration(array $config, array $previous = []): array {
+		try {
+			$provider = $this->getProvider();
+		} catch (ConfigurationException) {
+			return $config;
+		}
+		return $provider instanceof IGatewayConfigurationValidator
+			? $provider->validateConfiguration($config, $previous)
+			: $config;
 	}
 
 	#[\Override]
