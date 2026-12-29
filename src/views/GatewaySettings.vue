@@ -47,7 +47,7 @@
 			</p>
 			<p v-if="state === 3">
 				{{ t('twofactor_gateway', 'Your account was successfully configured to receive messages via {displayName}.', {displayName: displayName}) }}
-				<NcButton :disabled="submitting" @click="disable">
+				<NcButton :disabled="submitting" @click="showDisableDialog = true">
 					<template #icon>
 						<NcLoadingIcon v-if="submitting" :size="20" />
 					</template>
@@ -55,6 +55,18 @@
 				</NcButton>
 			</p>
 		</div>
+		<NcDialog v-model:open="showDisableDialog"
+			:name="t('twofactor_gateway', 'Disable {displayName}', {displayName: displayName})"
+			:message="t('twofactor_gateway', 'You will no longer receive codes via {displayName} when you log in. Do you want to disable it?', {displayName: displayName})">
+			<template #actions>
+				<NcButton @click="showDisableDialog = false">
+					{{ t('twofactor_gateway', 'Cancel') }}
+				</NcButton>
+				<NcButton variant="error" @click="disable">
+					{{ t('twofactor_gateway', 'Disable') }}
+				</NcButton>
+			</template>
+		</NcDialog>
 	</div>
 </template>
 
@@ -62,6 +74,7 @@
 import axios from '@nextcloud/axios'
 import { generateOcsUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import NcDialog from '@nextcloud/vue/components/NcDialog'
 import NcLoadingIcon from '@nextcloud/vue/components/NcLoadingIcon'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import { t } from '@nextcloud/l10n'
@@ -71,6 +84,7 @@ export default {
 	name: 'GatewaySettings',
 	components: {
 		NcButton,
+		NcDialog,
 		NcLoadingIcon,
 		NcTextField,
 	},
@@ -103,6 +117,7 @@ export default {
 		return {
 			loading: false,
 			submitting: false,
+			showDisableDialog: false,
 			state: 0,
 			isAvailable: false,
 			phoneNumber: '',
@@ -175,6 +190,7 @@ export default {
 				.finally(() => { this.submitting = false })
 		},
 		disable() {
+			this.showDisableDialog = false
 			this.submitting = true
 			axios.delete(generateOcsUrl('/apps/twofactor_gateway/settings/{gateway}/verification', { gateway: this.gatewayName }))
 				.then(({ data }) => {
