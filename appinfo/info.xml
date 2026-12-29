@@ -15,7 +15,7 @@
 	<author>Vitor Mattos</author>
 	<namespace>TwoFactorGateway</namespace>
 	<documentation>
-		<admin>https://nextcloud-twofactor-gateway.readthedocs.io/en/latest/Admin%20Documentation/</admin>
+		<admin>https://nextcloud.github.io/twofactor_gateway/Admin%20Documentation/</admin>
 	</documentation>
 	<category>security</category>
 	<website>https://github.com/nextcloud/twofactor_gateway</website>
