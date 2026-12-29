@@ -11,6 +11,8 @@
     "docs:serve": "mkdocs serve",
     "lint": "eslint",
     "lint:fix": "eslint --fix",
+    "screenshots:compare": "node scripts/compare-screenshot.mjs",
+    "screenshots:refresh": "playwright test --config playwright/screenshots.config.ts",
     "styleguide": "vue-styleguidist --config styleguide.config.cjs server",
     "styleguide:build": "vue-styleguidist --config styleguide.config.cjs build",
     "stylelint": "stylelint src/**/*.scss src/**/*.vue",
@@ -19,7 +21,8 @@
     "typescript:generate": "npx openapi-typescript ./openapi.json -t -o src/types/openapi/openapi.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:screenshot-compare": "node --test scripts/tests/compare-screenshot.test.mjs"
   },
   "browserslist": [
     "extends @nextcloud/browserslist-config"
@@ -51,6 +54,8 @@
     "eslint": "^10.17.0",
     "jsdom": "^31.3.0",
     "openapi-typescript": "^7.13.0",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
     "process": "^0.11.10",
     "sass": "^2.3.0",
     "sass-loader": "^17.2.0",

@@ -57,9 +57,64 @@ export async function createGatewayInstance(
 	return body.ocs.data
 }
 
+/** Update the label and the configuration of a gateway instance via the admin OCS API. */
+export async function updateGatewayInstance(
+	request: APIRequestContext,
+	adminUser: string,
+	adminPassword: string,
+	gatewayId: string,
+	instanceId: string,
+	label: string,
+	config: Record<string, string>,
+): Promise<void> {
+	await request.put(
+		ocsUrl(`/apps/twofactor_gateway/admin/gateways/${gatewayId}/instances/${instanceId}`),
+		{
+			headers: {
+				...OCS_HEADERS,
+				Authorization: basicAuth(adminUser, adminPassword),
+			},
+			data: { label, config },
+			failOnStatusCode: true,
+		},
+	)
+}
+
+/** Ask for the code that enables a gateway as second factor of the user. */
+export async function startGatewayVerification(
+	request: APIRequestContext,
+	user: string,
+	password: string,
+	gatewayId: string,
+	identifier: string,
+): Promise<void> {
+	await request.post(ocsUrl(`/apps/twofactor_gateway/settings/${gatewayId}/verification/start`), {
+		headers: { ...OCS_HEADERS, Authorization: basicAuth(user, password) },
+		form: { identifier },
+		failOnStatusCode: true,
+	})
+}
+
+/** Enable a gateway as second factor of the user with the received code. */
+export async function confirmGatewayVerification(
+	request: APIRequestContext,
+	user: string,
+	password: string,
+	gatewayId: string,
+	verificationCode: string,
+): Promise<void> {
+	await request.post(ocsUrl(`/apps/twofactor_gateway/settings/${gatewayId}/verification/finish`), {
+		headers: { ...OCS_HEADERS, Authorization: basicAuth(user, password) },
+		form: { verificationCode },
+		failOnStatusCode: true,
+	})
+}
+
 /**
  * Delete a gateway instance via the admin OCS API.
  * Does not throw if the instance does not exist.
+ * The last instance of a gateway is only deleted with purge, which also
+ * removes the users' data of that gateway.
  */
 export async function deleteGatewayInstance(
 	request: APIRequestContext,
@@ -67,9 +122,10 @@ export async function deleteGatewayInstance(
 	adminPassword: string,
 	gatewayId: string,
 	instanceId: string,
+	purge = false,
 ): Promise<void> {
 	await request.delete(
-		ocsUrl(`/apps/twofactor_gateway/admin/gateways/${gatewayId}/instances/${instanceId}`),
+		ocsUrl(`/apps/twofactor_gateway/admin/gateways/${gatewayId}/instances/${instanceId}`) + (purge ? '&purge=true' : ''),
 		{
 			headers: {
 				...OCS_HEADERS,
