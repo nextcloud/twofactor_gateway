@@ -72,11 +72,9 @@ OC.L10N.register(
     "From my.telegram.org/apps" : "Od my.telegram.org/apps",
     "Telegram api_hash:" : "Telegram api_hash:",
     "Submit password" : "Odeslat heslo",
-    "e.g. {templateName}" : "např. {templateName}",
     "Not selectable" : "Není možné označit",
     "Access token:" : "Přístupový token:",
     "Default: v22.0" : "Výchozí: v22.0",
-    "Approved templates" : "Schválené šablony",
     "Template Preview" : "Náhled šablony",
     "Template:" : "Šablona:",
     "Language:" : "Jazyk:",
@@ -85,8 +83,6 @@ OC.L10N.register(
     "Header" : "Záhlaví",
     "Body" : "Těle textu",
     "Footer" : "Zápatí",
-    "Template name:" : "Název šablony:",
-    "e.g. pt_BR" : "např. cs_CZ",
     "Template" : "Šablona",
     "Language" : "Jazyk",
     "Discover templates" : "Objevit šablony",
@@ -105,6 +101,10 @@ OC.L10N.register(
     "Submit" : "Odeslat",
     "An access code has been sent to %s" : "Přístupový kód byl zaslán na %s",
     "Error while sending the Message. Please try again later or contact the administrator." : "Chyba při odesílání zprávy. Zkuste to později, nebo se obraťte na správce.",
-    "Your phone number has changed and had not been re-verified. Use a different two-factor mechanism or contact your admin." : "Přešli jste na jiné telefonní číslo a neprovedli jste jeho ověření. Použijte jiný mechanizmus dvoufázového ověřování nebo se obraťte na svého správce."
+    "Your phone number has changed and had not been re-verified. Use a different two-factor mechanism or contact your admin." : "Přešli jste na jiné telefonní číslo a neprovedli jste jeho ověření. Použijte jiný mechanizmus dvoufázového ověřování nebo se obraťte na svého správce.",
+    "e.g. {templateName}" : "např. {templateName}",
+    "Approved templates" : "Schválené šablony",
+    "Template name:" : "Název šablony:",
+    "e.g. pt_BR" : "např. cs_CZ"
 },
 "nplurals=4; plural=(n == 1 && n % 1 == 0) ? 0 : (n >= 2 && n <= 4 && n % 1 == 0) ? 1: (n % 1 != 0 ) ? 2 : 3;");
