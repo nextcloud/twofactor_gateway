@@ -9,13 +9,10 @@ default:
     default:
       contexts:
         - FeatureContext
-        - LibreSign\Behat\MailpitExtension\Context\MailpitContext
       paths:
         - '%paths.base%/../features'
 
   extensions:
-    LibreSign\Behat\MailpitExtension\ServiceContainer\MailpitExtension:
-      base_url: http://mailpit:8025
     PhpBuiltin\Server:
       runAs: www-data
       workers: 10
