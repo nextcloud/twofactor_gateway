@@ -105,20 +105,28 @@ class Gateway extends AGateway {
 			'method' => $method,
 		]);
 
-		try {
-			$ch = curl_init();
-			curl_setopt($ch, CURLOPT_URL, $url);
-			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($ch, CURLOPT_POST, 1);
-			curl_setopt($ch, CURLOPT_POSTFIELDS, $message);
-			curl_setopt($ch, CURLOPT_USERPWD, $from . ':' . $password);
-			curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: text/plain']);
-			curl_exec($ch);
-			curl_close($ch);
-			$this->logger->debug('XMPP message to ' . $maskedIdentifier . ' sent');
-		} catch (\Exception) {
-			throw new MessageTransmissionException();
+		$ch = curl_init();
+		curl_setopt($ch, CURLOPT_URL, $url);
+		curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+		curl_setopt($ch, CURLOPT_POST, 1);
+		curl_setopt($ch, CURLOPT_POSTFIELDS, $message);
+		curl_setopt($ch, CURLOPT_USERPWD, $from . ':' . $password);
+		curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: text/plain']);
+		// curl does not throw: it returns false when it cannot connect, and an HTTP error is a normal answer.
+		$response = curl_exec($ch);
+		$status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+		$error = curl_error($ch);
+		curl_close($ch);
+
+		if ($response === false) {
+			$this->logger->error('Could not reach the XMPP server', ['recipient' => $maskedIdentifier, 'error' => $error]);
+			throw new MessageTransmissionException('Failed to reach the XMPP server');
 		}
+		if ($status < 200 || $status >= 300) {
+			$this->logger->error('The XMPP server rejected the message', ['recipient' => $maskedIdentifier, 'status' => $status]);
+			throw new MessageTransmissionException('XMPP server returned HTTP ' . $status);
+		}
+		$this->logger->debug('XMPP message to ' . $maskedIdentifier . ' sent');
 	}
 
 	#[\Override]

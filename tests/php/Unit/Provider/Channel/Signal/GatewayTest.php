@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Provider\Channel\Signal;
 
+use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\Provider\Channel\Signal\Gateway;
 use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCA\TwoFactorGateway\Tests\Unit\AppTestCase;
@@ -16,6 +17,7 @@ use OCP\AppFramework\Utility\ITimeFactory;
 use OCP\Http\Client\IClient;
 use OCP\Http\Client\IClientService;
 use OCP\Http\Client\IResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use Psr\Log\LoggerInterface;
 
@@ -186,6 +188,39 @@ class GatewayTest extends AppTestCase {
 			});
 
 		$gateway->send($groupIdentifier, 'group code');
+	}
+
+	#[DataProvider('phoneNumbersThatAreValidBase64')]
+	public function testSendUsesRecipientForNativeRpcWhenPhoneNumberIsValidBase64(string $phoneNumber): void {
+		$gateway = $this->gateway->withRuntimeConfig(['url' => 'http://signal.local', 'account' => '+5511999999999']);
+
+		$sent = [];
+		$this->client->method('post')->willReturnCallback(function (string $url, array $options) use (&$sent) {
+			$sent = $options['json'];
+			return $this->createJsonResponse(['jsonrpc' => '2.0', 'result' => ['timestamp' => 123456]], 200);
+		});
+
+		$gateway->send($phoneNumber, 'code');
+
+		$this->assertSame('send', $sent['method']);
+		$this->assertSame($phoneNumber, $sent['params']['recipient'] ?? null);
+		$this->assertArrayNotHasKey('group-id', $sent['params']);
+	}
+
+	public static function phoneNumbersThatAreValidBase64(): array {
+		return [
+			'United States' => ['+14155550123'],
+			'France' => ['+33612345678'],
+		];
+	}
+
+	public function testSendReportsAConnectionFailure(): void {
+		$gateway = $this->gateway->withRuntimeConfig(['url' => 'http://signal.local', 'account' => '+5511999999999']);
+		$this->client->method('post')->willThrowException(new \Exception('cURL error 7'));
+
+		$this->expectException(MessageTransmissionException::class);
+		$this->expectExceptionMessage('Failed to reach the Signal gateway');
+		$gateway->send('+14155550123', 'code');
 	}
 
 	public function testInteractiveSetupStartReturnsDoneWhenGatewayAlreadyHasRegisteredAccount(): void {

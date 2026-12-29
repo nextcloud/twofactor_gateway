@@ -77,6 +77,16 @@ class Gateway extends AGateway implements IInteractiveSetupGateway, ITestResultE
 
 	#[\Override]
 	public function send(string $identifier, string $message, array $extra = []): void {
+		try {
+			$this->sendToGateway($identifier, $message, $extra);
+		} catch (MessageTransmissionException $e) {
+			throw $e;
+		} catch (\Exception $e) {
+			throw new MessageTransmissionException('Failed to reach the Signal gateway', 0, $e);
+		}
+	}
+
+	private function sendToGateway(string $identifier, string $message, array $extra): void {
 		$client = $this->clientService->newClient();
 		// determine type of gateway
 
@@ -96,7 +106,9 @@ class Gateway extends AGateway implements IInteractiveSetupGateway, ITestResultE
 
 			// Groups have to be detected and passed with the "group-id" parameter. We assume a group is given as base64 encoded string
 			$groupId = base64_decode($identifier, strict: true);
-			$isGroup = $groupId !== false && base64_encode($groupId) === $identifier;
+			// A phone number such as +14155550123 is valid base64 too.
+			$isPhoneNumber = preg_match('/^\+\d+$/D', $identifier) === 1;
+			$isGroup = !$isPhoneNumber && $groupId !== false && base64_encode($groupId) === $identifier;
 			$recipientKey = $isGroup ? 'group-id' : 'recipient';
 			$params = [
 				'message' => $message,
