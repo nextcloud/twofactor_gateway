@@ -15,6 +15,10 @@ Types of changes:
 - *Fixed* for any bug fixes.
 - *Security* in case of vulnerabilities. 
 
+## 5.1.6 - 2026-12-29
+### Changed
+- Show the current interface in the screenshots of the app store and the README [#1506](https://github.com/nextcloud/twofactor_gateway/pull/1506).
+
 ## 5.1.5 - 2026-12-29
 ### Fixed
 - ClickSend: send the authentication codes. The API key was never found, so no message was sent [#1480](https://github.com/nextcloud/twofactor_gateway/pull/1480).
