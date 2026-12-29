@@ -15,6 +15,15 @@ Types of changes:
 - *Fixed* for any bug fixes.
 - *Security* in case of vulnerabilities. 
 
+## 3.5.3 - 2026-12-29
+### Changed
+- Updated translations from Transifex.
+
+### Fixed
+- Send SMS with the configuration of the selected gateway instance. Values saved in the administration settings were ignored, and only those set with `occ` were used. Clickatell (SMS Platform) also works without a sender number [#1472](https://github.com/nextcloud/twofactor_gateway/pull/1472).
+- websms: support accounts on the LINK Mobility platform with a new API host setting, and report messages that the API rejects instead of showing them as sent [#1469](https://github.com/nextcloud/twofactor_gateway/pull/1469).
+- Send the origin-bound one-time code line only by SMS, so that other channels no longer show the code twice [#1464](https://github.com/nextcloud/twofactor_gateway/pull/1464).
+
 ## 3.5.2 - 2026-12-05
 ### Added
 - Include the instance name and an origin-bound one-time code line in authentication messages [#1397](https://github.com/nextcloud/twofactor_gateway/pull/1397).
