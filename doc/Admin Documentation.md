@@ -465,9 +465,12 @@ Interactive admin configuration:
 occ twofactorauth:gateway:configure sms
 ```
 
-### websms.de
+### websms.de / LINK Mobility
 URL: https://websms.de/
 Stability: Stable
+
+Set the API host to the platform of your account: `api.websms.com` (default) or `api.linkmobility.eu`, which is used by
+accounts created at linkmobility.eu.
 
 Interactive admin configuration:
 ```bash
