@@ -23,6 +23,17 @@ abstract class AbstractChannelAProvider {
 		$this->appConfig = $appConfig;
 	}
 
+	/**
+	 * Clone provider with an ephemeral runtime configuration.
+	 *
+	 * @param array<string, string> $config
+	 */
+	public function withRuntimeConfig(array $config): static {
+		$clone = clone $this;
+		$clone->runtimeConfig = $config;
+		return $clone;
+	}
+
 	public function getSettings(): Settings {
 		if ($this->settings !== null) {
 			return $this->settings;
