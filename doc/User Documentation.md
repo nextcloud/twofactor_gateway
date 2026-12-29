@@ -14,7 +14,8 @@ standard verification flow:
 
 1. Log in to Nextcloud and open **Settings -> Personal -> Security**.
 2. Press the `Enable` button under the label provided by your administrator.
-3. Enter the phone number requested by the gateway and press `Verify`.
+3. Enter your phone number with the country code (e.g. `+491701234567`) and press `Verify`. The phone
+   number of your profile is filled in if you have set one.
 4. Enter the confirmation code you receive to finish the activation.
 
 If you are not sure which gateway label to use, ask your administrator which configured instance
@@ -145,7 +146,8 @@ regardless of the provider behind the scenes:
 
 1. Log in to Nextcloud and open **Settings -> Personal -> Security**.
 2. Press the `Enable` button under the SMS or telephony gateway label provided by your administrator.
-3. Enter the phone number requested by the gateway and press `Verify`.
+3. Enter your phone number with the country code (e.g. `+491701234567`) and press `Verify`. The phone
+   number of your profile is filled in if you have set one.
 4. Enter the confirmation code you receive to complete the setup.
 
 If your organization uses a custom label for the gateway instance, follow the label communicated

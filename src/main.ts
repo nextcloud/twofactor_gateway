@@ -21,5 +21,6 @@ document.querySelectorAll<HTMLElement>(`div[id^="${MOUNT_PREFIX}"]`).forEach((el
 		gatewayName: provider,
 		displayName: state.name,
 		instructions: state.instructions || '',
+		profilePhoneNumber: loadState<string | null>('twofactor_gateway', `phone-${provider}`, null),
 	}).mount(el)
 })

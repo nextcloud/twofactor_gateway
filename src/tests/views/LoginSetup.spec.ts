@@ -65,7 +65,7 @@ vi.mock('@nextcloud/vue/components/NcTextField', () => ({
 	default: defineComponent({
 		props: ['modelValue', 'error', 'helperText'],
 		emits: ['update:modelValue'],
-		template: '<div><input type="text" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)"><span v-if="error">{{ helperText }}</span></div>',
+		template: '<div><input type="text" :value="modelValue" @input="$emit(\'update:modelValue\', $event.target.value)"><span>{{ helperText }}</span></div>',
 	}),
 }))
 
@@ -184,5 +184,42 @@ describe.each([
 		expect(wrapper.text()).toContain(message)
 		expect(wrapper.find('input[type="text"]').exists()).toBe(true)
 		wrapper.unmount()
+	})
+})
+
+describe.each([
+	{ name: 'LoginSetup', view: LoginSetup },
+	{ name: 'GatewaySettings', view: GatewaySettings },
+])('$name phone number', ({ name, view }) => {
+	const countryCodeHint = 'tr:Include the country code, for example +49 for Germany.'
+
+	const mountAtIdentifierStep = async (props: Record<string, unknown>) => {
+		const axios = (await import('@nextcloud/axios')).default
+		vi.mocked(axios.get).mockResolvedValueOnce({ data: { state: 0, phoneNumber: null } })
+		const wrapper = mount(view, { props: makeProps(props) })
+		await flushPromises()
+		if (name === 'GatewaySettings') {
+			await wrapper.get('button').trigger('click')
+		}
+		return wrapper
+	}
+
+	it.each([
+		{ profilePhoneNumber: '+4917012345678' },
+		{ profilePhoneNumber: '' },
+	])('prefills "$profilePhoneNumber" and asks for the country code', async ({ profilePhoneNumber }) => {
+		const wrapper = await mountAtIdentifierStep({ profilePhoneNumber })
+
+		expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe(profilePhoneNumber)
+		expect(wrapper.text()).toContain('tr:Enter your phone number to start the verification:')
+		expect(wrapper.text()).toContain(countryCodeHint)
+	})
+
+	it('keeps the generic prompt for channels that do not use phone numbers', async () => {
+		const wrapper = await mountAtIdentifierStep({})
+
+		expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe('')
+		expect(wrapper.text()).toContain('tr:Enter your identification (e.g. phone number to start the verification):')
+		expect(wrapper.text()).not.toContain(countryCodeHint)
 	})
 })
