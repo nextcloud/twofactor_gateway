@@ -16,13 +16,13 @@
 					<strong v-if="verificationError.length">
 						{{ t('twofactor_gateway', 'Could not verify your code. Please try again.') }}
 					</strong>
-					<p>{{ t('twofactor_gateway', 'Enter your identification (e.g. phone number to start the verification):') }}</p>
+					<p>{{ identifierPrompt }}</p>
 					<form @submit.prevent="verify">
 						<NcTextField v-model="identifier"
 							class="input"
 							:spellcheck="false"
 							:error="verificationError.length > 0"
-							:helperText="verificationError" />
+							:helperText="verificationError || phoneNumberHint" />
 						<NcButton type="submit" :disabled="submitting">
 							<template #icon>
 								<NcLoadingIcon v-if="submitting" :size="20" />
@@ -85,6 +85,11 @@ export default {
 			type: Boolean,
 			required: true,
 		},
+		/** Phone number of the user's profile, or null when the channel does not use phone numbers. */
+		profilePhoneNumber: {
+			type: String,
+			default: null,
+		},
 	},
 
 	setup() {
@@ -99,10 +104,22 @@ export default {
 			state: 1,
 			phoneNumber: '',
 			confirmationCode: '',
-			identifier: '',
+			identifier: this.profilePhoneNumber ?? '',
 			verificationError: '',
 			requestToken: window.OC?.requestToken ?? '',
 		}
+	},
+	computed: {
+		identifierPrompt() {
+			return this.profilePhoneNumber === null
+				? t('twofactor_gateway', 'Enter your identification (e.g. phone number to start the verification):')
+				: t('twofactor_gateway', 'Enter your phone number to start the verification:')
+		},
+		phoneNumberHint() {
+			return this.profilePhoneNumber === null
+				? ''
+				: t('twofactor_gateway', 'Include the country code, for example +49 for Germany.')
+		},
 	},
 	mounted() {
 		if (!this.isComplete) {

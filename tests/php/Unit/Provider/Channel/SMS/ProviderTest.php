@@ -18,6 +18,7 @@ use OCA\TwoFactorGateway\Provider\State;
 use OCA\TwoFactorGateway\Service\GatewayDispatchService;
 use OCA\TwoFactorGateway\Service\GatewayRuntimeAvailabilityService;
 use OCA\TwoFactorGateway\Service\StateStorage;
+use OCP\Accounts\IAccountManager;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\IL10N;
 use OCP\ISession;
@@ -63,6 +64,7 @@ class ProviderTest extends TestCase {
 			$this->createMock(GatewayDispatchService::class),
 			$this->createMock(GatewayRuntimeAvailabilityService::class),
 			$this->auditLogger,
+			$this->createStub(IAccountManager::class),
 		);
 	}
 

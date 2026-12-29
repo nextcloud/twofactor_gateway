@@ -20,5 +20,6 @@ if (el) {
 		gatewayName: gateway,
 		displayName: state.name,
 		isComplete,
+		profilePhoneNumber: loadState<string | null>('twofactor_gateway', `phone-${gateway}`, null),
 	}).mount(el)
 }

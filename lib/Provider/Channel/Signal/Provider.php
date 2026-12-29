@@ -22,4 +22,9 @@ class Provider extends AProvider {
 	public function getDescription(): string {
 		return $this->l10n->t('Authenticate via Signal');
 	}
+
+	#[\Override]
+	protected function isPhoneNumberChannel(): bool {
+		return true;
+	}
 }

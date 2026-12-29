@@ -25,6 +25,11 @@ class Provider extends AProvider {
 		return $this->l10n->t('Authenticate via SMS');
 	}
 
+	#[\Override]
+	protected function isPhoneNumberChannel(): bool {
+		return true;
+	}
+
 	/** Origin-bound one-time code line, see https://wicg.github.io/sms-one-time-codes/ */
 	#[\Override]
 	protected function getMessageSuffix(string $secret): string {

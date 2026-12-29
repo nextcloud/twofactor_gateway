@@ -20,6 +20,8 @@ use OCA\TwoFactorGateway\Service\GatewayDispatchService;
 use OCA\TwoFactorGateway\Service\GatewayRuntimeAvailabilityService;
 use OCA\TwoFactorGateway\Service\StateStorage;
 use OCA\TwoFactorGateway\Settings\PersonalSettings;
+use OCP\Accounts\IAccountManager;
+use OCP\Accounts\PropertyDoesNotExistException;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\Authentication\TwoFactorAuth\IActivatableAtLogin;
 use OCP\Authentication\TwoFactorAuth\IDeactivatableByAdmin;
@@ -58,6 +60,7 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 		private GatewayDispatchService $gatewayDispatchService,
 		private GatewayRuntimeAvailabilityService $gatewayRuntimeAvailabilityService,
 		private AuditLogger $auditLogger,
+		private IAccountManager $accountManager,
 	) {
 		$this->gateway = $this->gatewayFactory->get($this->getGatewayName());
 	}
@@ -149,9 +152,30 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 		return $this->stateStorage->get($user, $this->getGatewayName())->getState() === StateStorage::STATE_ENABLED;
 	}
 
+	/** Whether users of this channel are always identified by a phone number. */
+	protected function isPhoneNumberChannel(): bool {
+		return false;
+	}
+
+	private function provideSetupState(IUser $user): void {
+		$providerId = $this->gateway->getProviderId();
+		$this->initialState->provideInitialState('settings-' . $providerId, $this->gateway->getSettings());
+		if ($this->isPhoneNumberChannel()) {
+			$this->initialState->provideInitialState('phone-' . $providerId, $this->getProfilePhoneNumber($user));
+		}
+	}
+
+	private function getProfilePhoneNumber(IUser $user): string {
+		try {
+			return $this->accountManager->getAccount($user)->getProperty(IAccountManager::PROPERTY_PHONE)->getValue();
+		} catch (PropertyDoesNotExistException) {
+			return '';
+		}
+	}
+
 	#[\Override]
 	public function getPersonalSettings(IUser $user): IPersonalProviderSettings {
-		$this->initialState->provideInitialState('settings-' . $this->gateway->getProviderId(), $this->gateway->getSettings());
+		$this->provideSetupState($user);
 		return new PersonalSettings(
 			$this->getGatewayName(),
 			$this->gatewayRuntimeAvailabilityService->isAvailableForUser($user, $this->getGatewayName()),
@@ -160,7 +184,7 @@ abstract class AProvider implements IProvider, IProvidesIcons, IDeactivatableByA
 
 	#[\Override]
 	public function getLoginSetup(IUser $user): ILoginSetupProvider {
-		$this->initialState->provideInitialState('settings-' . $this->gateway->getProviderId(), $this->gateway->getSettings());
+		$this->provideSetupState($user);
 		return new AtLoginProvider(
 			$this->getGatewayName(),
 			$this->gatewayRuntimeAvailabilityService->isAvailableForUser($user, $this->getGatewayName()),

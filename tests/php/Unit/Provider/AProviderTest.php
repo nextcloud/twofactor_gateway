@@ -22,6 +22,10 @@ use OCA\TwoFactorGateway\Provider\State;
 use OCA\TwoFactorGateway\Service\GatewayDispatchService;
 use OCA\TwoFactorGateway\Service\GatewayRuntimeAvailabilityService;
 use OCA\TwoFactorGateway\Service\StateStorage;
+use OCP\Accounts\IAccount;
+use OCP\Accounts\IAccountManager;
+use OCP\Accounts\IAccountProperty;
+use OCP\Accounts\PropertyDoesNotExistException;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\Defaults;
 use OCP\IL10N;
@@ -132,6 +136,7 @@ class AProviderTest extends TestCase {
 				$dispatch,
 				$this->createMock(GatewayRuntimeAvailabilityService::class),
 				$this->createStub(AuditLogger::class),
+				$this->createStub(IAccountManager::class),
 			);
 
 			$this->assertSame($template, $provider->getTemplate($user));
@@ -139,5 +144,66 @@ class AProviderTest extends TestCase {
 			\OC::$server->registerService(Defaults::class, static fn () => $originalDefaults);
 			\OC::$server->registerService(IRequest::class, static fn () => $originalRequest);
 		}
+	}
+
+	public static function profilePhoneNumbers(): array {
+		return [
+			'sms' => [SMSProvider::class, 'sms', '+15550101000', ['phone-sms' => '+15550101000']],
+			'signal' => [SignalProvider::class, 'signal', '+15550101000', ['phone-signal' => '+15550101000']],
+			'whatsapp' => [WhatsAppProvider::class, 'whatsapp', '+15550101000', ['phone-whatsapp' => '+15550101000']],
+			'empty profile' => [SMSProvider::class, 'sms', '', ['phone-sms' => '']],
+			'missing property' => [SMSProvider::class, 'sms', null, ['phone-sms' => '']],
+			'telegram is not limited to phone numbers' => [TelegramProvider::class, 'telegram', '+15550101000', []],
+			'xmpp does not use phone numbers' => [XMPPProvider::class, 'xmpp', '+15550101000', []],
+		];
+	}
+
+	#[DataProvider('profilePhoneNumbers')]
+	public function testSetupProvidesTheProfilePhoneNumberOnlyToPhoneChannels(string $providerClass, string $gatewayName, ?string $phone, array $expected): void {
+		$user = $this->createMock(IUser::class);
+		$account = $this->createMock(IAccount::class);
+		if ($phone === null) {
+			$account->method('getProperty')->willThrowException(new PropertyDoesNotExistException(IAccountManager::PROPERTY_PHONE));
+		} else {
+			$property = $this->createMock(IAccountProperty::class);
+			$property->method('getValue')->willReturn($phone);
+			$account->method('getProperty')->with(IAccountManager::PROPERTY_PHONE)->willReturn($property);
+		}
+		$accountManager = $this->createMock(IAccountManager::class);
+		$accountManager->method('getAccount')->with($user)->willReturn($account);
+
+		$settings = new Settings(name: $gatewayName);
+		$gateway = $this->createMock(IGateway::class);
+		$gateway->method('getProviderId')->willReturn($gatewayName);
+		$gateway->method('getSettings')->willReturn($settings);
+		$factory = $this->createMock(GatewayFactory::class);
+		$factory->method('get')->willReturn($gateway);
+		$provided = [];
+		$initialState = $this->createMock(IInitialState::class);
+		$initialState->method('provideInitialState')->willReturnCallback(static function (string $key, mixed $data) use (&$provided): void {
+			$provided[$key] = $data;
+		});
+
+		$provider = new $providerClass(
+			$factory,
+			$this->createMock(StateStorage::class),
+			$this->createMock(ISession::class),
+			$this->createMock(ISecureRandom::class),
+			$this->createMock(IL10N::class),
+			$this->createMock(ITemplateManager::class),
+			$initialState,
+			$this->createMock(GatewayDispatchService::class),
+			$this->createMock(GatewayRuntimeAvailabilityService::class),
+			$this->createStub(AuditLogger::class),
+			$accountManager,
+		);
+
+		$expected = ['settings-' . $gatewayName => $settings, ...$expected];
+		$provider->getPersonalSettings($user);
+		$this->assertSame($expected, $provided);
+
+		$provided = [];
+		$provider->getLoginSetup($user);
+		$this->assertSame($expected, $provided);
 	}
 }
