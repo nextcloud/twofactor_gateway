@@ -24,6 +24,7 @@ class ConfigureTest extends \OCA\TwoFactorGateway\Tests\Unit\Command\ConsoleComm
 			'headers' => 'X-Api-Key=secret',
 			'parameters' => 'sender=Nextcloud',
 		],
+		'websms_de' => ['host' => 'api.linkmobility.eu'],
 	];
 
 	public function testConfigureSmsProviders(): void {
