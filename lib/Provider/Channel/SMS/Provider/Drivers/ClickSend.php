@@ -52,7 +52,7 @@ class ClickSend extends AProvider {
 
 	#[\Override]
 	public function send(string $identifier, string $message) {
-		$apiKey = $this->getApiKey();
+		$apiKey = $this->getApikey();
 		$username = $this->getUser();
 		try {
 			$this->client->get('https://api-mapper.clicksend.com/http/v2/send.php', [
