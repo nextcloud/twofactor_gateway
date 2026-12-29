@@ -11,7 +11,7 @@ A set of Nextcloud two-factor providers to send authentication codes via Signal,
 [![Scrutinizer Code Quality](https://scrutinizer-ci.com/g/nextcloud/twofactor_gateway/badges/quality-score.png?b=master)](https://scrutinizer-ci.com/g/nextcloud/twofactor_gateway/?branch=master)
 [![Documentation](https://github.com/nextcloud/twofactor_gateway/actions/workflows/documentation.yml/badge.svg)](https://nextcloud.github.io/twofactor_gateway/)
 
-![](https://raw.githubusercontent.com/ChristophWurst/twofactor_gateway/ae08ce30abfa866c7c7a486d850d4be07b83d82d/screenshots/challenge.png)
+![Login with a code sent via SMS](https://raw.githubusercontent.com/nextcloud/twofactor_gateway/main/screenshots/challenge.png)
 
 ## Supported Messaging Gateways
 This app uses external messaging gateway services for sending the code. See the
