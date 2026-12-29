@@ -82,7 +82,7 @@ class SMSApi extends AProvider {
 			curl_close($c);
 			$responseData = json_decode($content, true);
 
-			if ($responseData['count'] !== 1) {
+			if (($responseData['count'] ?? null) !== 1) {
 				throw new MessageTransmissionException();
 			}
 		} catch (Exception $ex) {

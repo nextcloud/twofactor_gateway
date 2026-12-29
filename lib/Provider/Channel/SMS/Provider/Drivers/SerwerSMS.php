@@ -76,7 +76,7 @@ class SerwerSMS extends AProvider {
 
 			$responseData = json_decode((string)$response->getBody(), true);
 
-			if ($responseData['success'] !== true) {
+			if (($responseData['success'] ?? null) !== true) {
 				throw new MessageTransmissionException();
 			}
 		} catch (Exception $ex) {
