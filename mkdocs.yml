@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 LibreCode coop and contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 site_name: Two-Factor Gateway
+site_url: https://nextcloud.github.io/twofactor_gateway/
 docs_dir: doc
 site_dir: build/site
 theme:

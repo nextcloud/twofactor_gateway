@@ -705,6 +705,6 @@ Creating, editing, changing the default, routing and removing gateway instances 
 
 Use the gateway administration API or gateway OCC commands rather than editing AppConfig keys directly. Direct configuration writes bypass this coordination. The lock protects administrative changes, not a user's simultaneous two-factor setup. It checks the freshness of instance registries, not all individual field values held in Nextcloud's configuration cache.
 
-[User Documentation]: https://nextcloud-twofactor-gateway.readthedocs.io/en/latest/User%20Documentation/
+[User Documentation]: https://nextcloud.github.io/twofactor_gateway/User%20Documentation/
 [mod_rest]: https://modules.prosody.im/mod_rest.html
 [mod_post_msg]: https://modules.prosody.im/mod_post_msg
