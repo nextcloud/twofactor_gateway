@@ -15,6 +15,16 @@ Types of changes:
 - *Fixed* for any bug fixes.
 - *Security* in case of vulnerabilities. 
 
+## 5.1.4 - 2026-12-29
+### Changed
+- Updated translations from Transifex.
+
+### Fixed
+- Send SMS with the configuration of the selected gateway instance. Values saved in the administration settings were ignored, and only those set with `occ` were used. Clickatell (SMS Platform) also works without a sender number [#1458](https://github.com/nextcloud/twofactor_gateway/pull/1458).
+- websms: support accounts on the LINK Mobility platform with a new API host setting, and report messages that the API rejects instead of showing them as sent [#1471](https://github.com/nextcloud/twofactor_gateway/pull/1471).
+- Send the origin-bound one-time code line only by SMS, so that other channels no longer show the code twice [#1455](https://github.com/nextcloud/twofactor_gateway/pull/1455).
+- WhatsApp Business: only templates that fit authentication codes can be selected to send them, and the setup wizard explains why a template does not fit. Instances used only by other applications can be configured without one [#1445](https://github.com/nextcloud/twofactor_gateway/pull/1445).
+
 ## 5.1.3 - 2026-12-28
 ### Security
 - Require the second factor before the verified identifier of a gateway can be changed or a gateway can be enabled. Setup during login remains available only to users without a two-factor provider. Reported by nursoda.
