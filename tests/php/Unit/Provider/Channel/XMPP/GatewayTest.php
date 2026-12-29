@@ -9,12 +9,14 @@ declare(strict_types=1);
 
 namespace OCA\TwoFactorGateway\Tests\Unit\Provider\Channel\XMPP;
 
+use OCA\TwoFactorGateway\Exception\MessageTransmissionException;
 use OCA\TwoFactorGateway\PhoneNumberMask;
 use OCA\TwoFactorGateway\Provider\Channel\XMPP\CurlFunctionStubs;
 use OCA\TwoFactorGateway\Provider\Channel\XMPP\Gateway;
 use OCA\TwoFactorGateway\Provider\FieldDefinition;
 use OCA\TwoFactorGateway\Provider\FieldExposure;
 use OCP\IAppConfig;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -120,5 +122,32 @@ class GatewayTest extends TestCase {
 			['option' => CURLOPT_POSTFIELDS, 'value' => '123456 is your verification code.'],
 			CurlFunctionStubs::$setoptCalls,
 		);
+	}
+
+	#[DataProvider('failedRequests')]
+	public function testSendFailsWhenTheServerDoesNotAcceptTheMessage(string|false $response, int $status, string $expected): void {
+		CurlFunctionStubs::reset();
+		CurlFunctionStubs::$response = $response;
+		CurlFunctionStubs::$status = $status;
+
+		$gateway = new Gateway($this->appConfig, $this->logger);
+		$gateway->setSender('sender@example.com');
+		$gateway->setPassword('secret-password');
+		$gateway->setServer('https://xmpp.local/messages/');
+		$gateway->setUsername('sender');
+		$gateway->setMethod('2');
+
+		$this->expectException(MessageTransmissionException::class);
+		$this->expectExceptionMessage($expected);
+		$gateway->send('user@example.com', '123456 is your verification code.');
+	}
+
+	public static function failedRequests(): array {
+		return [
+			'no connection' => [false, 0, 'Failed to reach the XMPP server'],
+			'wrong credentials' => ['Unauthorized', 401, 'XMPP server returned HTTP 401'],
+			'server error' => ['', 500, 'XMPP server returned HTTP 500'],
+			'redirect' => ['', 302, 'XMPP server returned HTTP 302'],
+		];
 	}
 }
