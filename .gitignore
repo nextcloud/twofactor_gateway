@@ -8,6 +8,9 @@ composer.phar
 /node_modules
 /vendor/
 /vendor-bin/**/vendor/
+/tests/integration/vendor/
+/tests/integration/output/*
+!/tests/integration/output/.gitkeep
 /lib/Vendor/
 
 /nbproject/

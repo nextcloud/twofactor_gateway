@@ -1,15 +1,15 @@
 {
 	"require": {
 		"behat/behat": "^3.13",
+		"donatj/mock-webserver": "^2.9",
 		"guzzlehttp/guzzle": "^7.10",
 		"jarnaiz/behat-junit-formatter": "^1.3",
-		"libresign/mailpit-behat-extension": "^0.1.1",
 		"libresign/nextcloud-behat": "^1.4",
 		"php-http/guzzle7-adapter": "^1.1",
 		"php-http/message": "^1.16"
 	},
 	"scripts": {
-		"behat": "vendor/bin/behat -f junit -f pretty --colors"
+		"behat": "vendor/bin/behat --config config/behat.yml --format junit --out output --format pretty --out std --colors"
 	},
 	"config": {
 		"allow-plugins": {
