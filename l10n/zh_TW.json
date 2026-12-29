@@ -50,7 +50,6 @@
     "Phone number" : "電話號碼",
     "Back" : "返回",
     "Continue" : "繼續",
-    "e.g. {templateName}" : "例如：{templateName}",
     "Language:" : "語言：",
     "Status:" : "狀態：",
     "Header" : "檔案標頭",
@@ -72,6 +71,7 @@
     "Submit" : "提交",
     "An access code has been sent to %s" : "一個驗證碼已經傳送到 %s",
     "Error while sending the Message. Please try again later or contact the administrator." : "傳送簡訊時發生錯誤。請重試或聯絡系統管理員。",
-    "Your phone number has changed and had not been re-verified. Use a different two-factor mechanism or contact your admin." : "你的電話號碼已經更改，但尚未重新驗證，請使用不同的兩步驟驗證機制或者聯絡你的管理者。"
+    "Your phone number has changed and had not been re-verified. Use a different two-factor mechanism or contact your admin." : "你的電話號碼已經更改，但尚未重新驗證，請使用不同的兩步驟驗證機制或者聯絡你的管理者。",
+    "e.g. {templateName}" : "例如：{templateName}"
 },"pluralForm" :"nplurals=1; plural=0;"
 }
