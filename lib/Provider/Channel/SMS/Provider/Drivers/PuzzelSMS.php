@@ -70,7 +70,7 @@ class PuzzelSMS extends AProvider {
 					'query' => [
 						'username' => $this->getUser(),
 						'password' => $this->getPassword(),
-						'message[0].recipient' => '+' . $identifier,
+						'message[0].recipient' => '+' . ltrim($identifier, '+'),
 						'message[0].content' => $message,
 						'serviceId' => $this->getServiceid(),
 					],
