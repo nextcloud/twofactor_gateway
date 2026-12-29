@@ -15,6 +15,14 @@ Types of changes:
 - *Fixed* for any bug fixes.
 - *Security* in case of vulnerabilities. 
 
+## 3.5.4 - 2026-12-29
+### Fixed
+- ClickSend: send the authentication codes. The API key was never found, so no message was sent [#1478](https://github.com/nextcloud/twofactor_gateway/pull/1478).
+- Puzzel: accept phone numbers that start with a plus sign. SMSAPI and SerwerSMS: no longer cause a PHP warning when the service answers with an error [#1478](https://github.com/nextcloud/twofactor_gateway/pull/1478).
+- Signal: show that the code was not sent when the gateway cannot be reached, instead of an internal server error, and no longer treat phone numbers as groups with the native JSON-RPC API [#1489](https://github.com/nextcloud/twofactor_gateway/pull/1489).
+- XMPP: report when the server cannot be reached or does not accept the message, instead of showing the code as sent [#1489](https://github.com/nextcloud/twofactor_gateway/pull/1489).
+- Show each field of the gateway in its own line in the administration settings, so that long names no longer push the content out of the card [#1498](https://github.com/nextcloud/twofactor_gateway/pull/1498).
+
 ## 3.5.3 - 2026-12-29
 ### Changed
 - Updated translations from Transifex.
