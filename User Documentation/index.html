@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="light">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        
+        
+        <link rel="canonical" href="https://nextcloud.github.io/twofactor_gateway/User%20Documentation/">
+        <link rel="shortcut icon" href="../img/favicon.ico">
+        <title>User - Two-Factor Gateway</title>
+        <link href="../css/bootstrap.min.css" rel="stylesheet">
+        <link href="../css/fontawesome.min.css" rel="stylesheet">
+        <link href="../css/brands.min.css" rel="stylesheet">
+        <link href="../css/solid.min.css" rel="stylesheet">
+        <link href="../css/v4-font-face.min.css" rel="stylesheet">
+        <link href="../css/base.css" rel="stylesheet">
+        <link id="hljs-light" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" >
+        <link id="hljs-dark" rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css" disabled>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+        <script>hljs.highlightAll();</script> 
+    </head>
+
+    <body>
+        <div class="navbar fixed-top navbar-expand-lg navbar-dark bg-primary">
+            <div class="container">
+                <a class="navbar-brand" href="..">Two-Factor Gateway</a>
+                <!-- Expander button -->
+                <button type="button" class="navbar-toggler" data-bs-toggle="collapse" data-bs-target="#navbar-collapse" aria-controls="navbar-collapse" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <!-- Expanded navigation -->
+                <div id="navbar-collapse" class="navbar-collapse collapse">
+                        <!-- Main navigation -->
+                        <ul class="nav navbar-nav">
+                            <li class="nav-item">
+                                <a href=".." class="nav-link">Home</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="../Admin%20Documentation/" class="nav-link">Admin</a>
+                            </li>
+                            <li class="nav-item">
+                                <a href="./" class="nav-link active" aria-current="page">User</a>
+                            </li>
+                            <li class="nav-item dropdown">
+                                <a href="#" class="nav-link dropdown-toggle" role="button" data-bs-toggle="dropdown"  aria-expanded="false">Developer</a>
+                                <ul class="dropdown-menu">
+                                    
+<li>
+    <a href="../Backend%20Development/" class="dropdown-item">Backend</a>
+</li>
+                                    
+<li>
+    <a href="../API/" class="dropdown-item">API</a>
+</li>
+                                    
+<li>
+    <a href="../Frontend%20Reusable%20Surface/" class="dropdown-item">Frontend</a>
+</li>
+                                </ul>
+                            </li>
+                        </ul>
+
+                    <ul class="nav navbar-nav ms-md-auto">
+                        <li class="nav-item">
+                            <a href="#" class="nav-link" data-bs-toggle="modal" data-bs-target="#mkdocs_search_modal">
+                                <i class="fa fa-search"></i> Search
+                            </a>
+                        </li>
+                            <li class="nav-item">
+                                <a rel="prev" href="../Admin%20Documentation/" class="nav-link">
+                                    <i class="fa fa-arrow-left"></i> Previous
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a rel="next" href="../Backend%20Development/" class="nav-link">
+                                    Next <i class="fa fa-arrow-right"></i>
+                                </a>
+                            </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="row">
+                    <div class="col-md-3"><div class="navbar-expand-md bs-sidebar hidden-print affix" role="complementary">
+    <div class="navbar-header">
+        <button type="button" class="navbar-toggler collapsed" data-bs-toggle="collapse" data-bs-target="#toc-collapse" title="Table of Contents">
+            <span class="fa fa-angle-down"></span>
+        </button>
+    </div>
+
+    
+    <div id="toc-collapse" class="navbar-collapse collapse card bg-body-tertiary">
+        <ul class="nav flex-column">
+            
+            <li class="nav-item" data-bs-level="1"><a href="#user-documentation" class="nav-link">User Documentation</a>
+              <ul class="nav flex-column">
+            <li class="nav-item" data-bs-level="2"><a href="#messaging-platforms" class="nav-link">Messaging platforms</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#signal" class="nav-link">Signal</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#whatsapp" class="nav-link">WhatsApp</a>
+              <ul class="nav flex-column">
+            <li class="nav-item" data-bs-level="3"><a href="#whatsapp-business" class="nav-link">WhatsApp Business</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="3"><a href="#whatsapp-web-gowhatsapp" class="nav-link">WhatsApp Web (GoWhatsApp)</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#telegram" class="nav-link">Telegram</a>
+              <ul class="nav flex-column">
+            <li class="nav-item" data-bs-level="3"><a href="#telegram-bot-api" class="nav-link">Telegram bot API</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="3"><a href="#telegram-client-api" class="nav-link">Telegram client API</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#xmpp" class="nav-link">XMPP</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+            <li class="nav-item" data-bs-level="2"><a href="#sms-and-telephony-gateways" class="nav-link">SMS and telephony gateways</a>
+              <ul class="nav flex-column">
+              </ul>
+            </li>
+              </ul>
+            </li>
+        </ul>
+    </div>
+</div></div>
+                    <div class="col-md-9" role="main">
+
+<!--
+ - SPDX-FileCopyrightText: 2025 LibreCode coop and contributors
+ - SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<h1 id="user-documentation">User Documentation</h1>
+<p>Here you can find the activation instructions for the currently supported gateways.</p>
+<h2 id="messaging-platforms">Messaging platforms</h2>
+<p>Some installations deliver verification codes through messaging platform services such as playSMS.
+These services are configured by administrators, but the user-side activation flow is still the
+standard verification flow:</p>
+<ol>
+<li>Log in to Nextcloud and open <strong>Settings -&gt; Personal -&gt; Security</strong>.</li>
+<li>Press the <code>Enable</code> button under the label provided by your administrator.</li>
+<li>Enter your phone number with the country code (e.g. <code>+491701234567</code>) and press <code>Verify</code>. The phone
+   number of your profile is filled in if you have set one.</li>
+<li>Enter the confirmation code you receive to finish the activation.</li>
+</ol>
+<p>If you are not sure which gateway label to use, ask your administrator which configured instance
+you should enable.</p>
+<h2 id="signal">Signal</h2>
+<p>URL: https://www.signal.org/
+Stability: Experimental</p>
+<p>This gateway allows you to send messages via the Signal protocol.</p>
+<h2 id="whatsapp">WhatsApp</h2>
+<p>The WhatsApp channel may be presented with different provider labels in <strong>Settings -&gt; Personal -&gt; Security</strong>, depending on which provider your administrator configured.</p>
+<h3 id="whatsapp-business">WhatsApp Business</h3>
+<p>URL: https://developers.facebook.com/docs/whatsapp/cloud-api/
+Stability: Experimental</p>
+<p>Once an administrator has configured a WhatsApp Business instance, follow these steps to activate it for your account:</p>
+<ol>
+<li>Log in to Nextcloud and open <strong>Settings -&gt; Personal -&gt; Security</strong>.</li>
+<li>Press the <code>Enable</code> button under the WhatsApp Business label, or the custom label provided by your administrator.</li>
+<li>Enter the requested WhatsApp phone number and press <code>Verify</code>.</li>
+<li>Enter the verification code received via WhatsApp to complete the setup.</li>
+</ol>
+<h3 id="whatsapp-web-gowhatsapp">WhatsApp Web (GoWhatsApp)</h3>
+<p>URL: https://github.com/aldinokemal/go-whatsapp-web-multidevice
+Stability: Experimental</p>
+<p>This gateway allows you to send messages via WhatsApp.</p>
+<ol>
+<li>Log in to Nextcloud and open <strong>Settings -&gt; Personal -&gt; Security</strong>.</li>
+<li>Press the <code>Enable</code> button under the WhatsApp Web label, or the custom label provided by your administrator.</li>
+<li>Enter your WhatsApp phone number with country code (e.g., <code>5511999998888</code>) and press <code>Verify</code>.</li>
+<li>Approve the incoming WhatsApp message with the verification code and enter it in Nextcloud.</li>
+</ol>
+<h2 id="telegram">Telegram</h2>
+<h3 id="telegram-bot-api">Telegram bot API</h3>
+<p>URL: https://www.telegram.org/
+Stability: Unstable</p>
+<p>This gateway allows you to send messages via the Telegram protocol. Once the administrator
+has finished the general Telegram authentication gateway setup (Check out the
+<a href="../Admin%20Documentation/">Administrator Documentation</a> for further details), you need to follow these instructions to activate the
+use of the gateway for a user:</p>
+<ol>
+<li>Find out your own Telegram user id</li>
+</ol>
+<p>Open your Telegram client, search for <code>@my_id_bot</code> and start a conversation.</p>
+<p>In reply <strong>@my_id_bot</strong> provides your personal id to you, e.g. <code>998877665</code>.</p>
+<p><strong>Remember:</strong> Keep your personal id private unless you trust a person!</p>
+<ol>
+<li>
+<p>Contact the newly created bot</p>
+</li>
+<li>
+<p>Open your Telegram client, search for <code>@my_nc_bot</code> (The administrator provides the
+     bot name to you) and start a new conversation.</p>
+</li>
+<li>
+<p>Send e.g. <code>Hello</code>.</p>
+</li>
+<li>
+<p>Activate the authentication gateway for a user</p>
+</li>
+<li>
+<p>Log in to Nextcloud with the user you want to enable the twofactor gateway for.</p>
+</li>
+<li>Open <strong>Settings -&gt; Personal -&gt; Security</strong> and navigate to the <code>Message gateway
+     second-factor auth</code> configuration.</li>
+<li>Press the <code>Enable</code> button under the Telegram label.</li>
+<li>Enter the previously evaluated personal user id, e.g. <code>998877665</code> and press the
+     <code>Verify</code> button.</li>
+<li>Now you should receive a Telegram message with your Nextcloud authentication code,
+     e.g. <code>123456</code>.</li>
+<li>Enter the received Nextcloud authentication code and press the <code>Confirm</code> button.</li>
+</ol>
+<p>Finally the system should state <code>Your account was successfully configured to receive
+   messages via Telegram.</code></p>
+<p><strong>Remember:</strong> As a next step you should immediately generate Two-Factor Authentication
+   backup codes to be able to login, in case the Telegram service fails.</p>
+<h3 id="telegram-client-api">Telegram client API</h3>
+<p>URL: https://www.telegram.org/
+Stability: Experimental</p>
+<p>This gateway allows you to send messages via the Telegram protocol using the Telegram
+client API. Once the administrator has finished the general Telegram authentication gateway
+setup in the native Nextcloud administration wizard (Check out the <a href="../Admin%20Documentation/">Administrator Documentation</a>
+for further details), you need to follow these instructions to activate the use of the gateway
+for a user:</p>
+<ol>
+<li>Use your full phone number including country code (e.g. +491751234567) as
+   identifier or your Telegram user name preceded by an <code>@</code> (e.g. <code>@myusername</code>).</li>
+</ol>
+<h2 id="xmpp">XMPP</h2>
+<p>URL: https://xmpp.org/
+Stability: Unstable</p>
+<p>This gateway allows you to send messages via the XMPP over HTTP protocol. Once the administrator
+has finished the general XMPP authentication gateway setup (Check out the
+<a href="../Admin%20Documentation/">Administrator Documentation</a> for further details), you need to follow these instructions to activate the
+use of the gateway for a user:</p>
+<p>Activate the authentication gateway for a user</p>
+<ul>
+<li>Log in to Nextcloud with the user you want to enable the twofactor gateway for.</li>
+<li>Open <strong>Settings -&gt; Personal -&gt; Security</strong> and navigate to the <code>Message gateway
+     second-factor auth</code> configuration.</li>
+<li>Press the <code>Enable</code> button under the XMPP label.</li>
+<li>Enter the JID (XMPP Address) you wish to get your authentication code to and press the
+     <code>Verify</code> button.</li>
+<li>Now you should receive a XMPP message with your Nextcloud authentication code,
+     e.g. <code>123456</code>.</li>
+<li>Enter the received Nextcloud authentication code and press the <code>Confirm</code> button.</li>
+</ul>
+<p>Finally the system should state <code>Your account was successfully configured to receive
+   messages via XMPP.</code></p>
+<p><strong>Remember:</strong> As a next step you should immediately generate Two-Factor Authentication
+   backup codes to be able to login, in case the XMPP service fails.</p>
+<h2 id="sms-and-telephony-gateways">SMS and telephony gateways</h2>
+<p>SMS and telephony providers such as SMSGlobal, websms.de, VoIP.ms, ClickSend, and similar
+backends are selected by administrators. For end users, the activation steps are the same
+regardless of the provider behind the scenes:</p>
+<ol>
+<li>Log in to Nextcloud and open <strong>Settings -&gt; Personal -&gt; Security</strong>.</li>
+<li>Press the <code>Enable</code> button under the SMS or telephony gateway label provided by your administrator.</li>
+<li>Enter your phone number with the country code (e.g. <code>+491701234567</code>) and press <code>Verify</code>. The phone
+   number of your profile is filled in if you have set one.</li>
+<li>Enter the confirmation code you receive to complete the setup.</li>
+</ol>
+<p>If your organization uses a custom label for the gateway instance, follow the label communicated
+by your administrator.</p></div>
+            </div>
+        </div>
+
+        <footer class="col-md-12">
+            <hr>
+            <p>Documentation built with <a href="https://www.mkdocs.org/">MkDocs</a>.</p>
+        </footer>
+        <script src="../js/bootstrap.bundle.min.js"></script>
+        <script>
+            var base_url = "..",
+                shortcuts = {"help": 191, "next": 78, "previous": 80, "search": 83};
+        </script>
+        <script src="../js/base.js"></script>
+        <script src="../assets/openapi-explorer.js"></script>
+        <script src="../search/main.js"></script>
+
+        <div class="modal" id="mkdocs_search_modal" tabindex="-1" role="dialog" aria-labelledby="searchModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="searchModalLabel">Search</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>From here you can search these documents. Enter your search terms below.</p>
+                <form>
+                    <div class="form-group">
+                        <input type="search" class="form-control" placeholder="Search..." id="mkdocs-search-query" title="Type search term here">
+                    </div>
+                </form>
+                <div id="mkdocs-search-results" data-no-results-text="No results found"></div>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div><div class="modal" id="mkdocs_keyboard_modal" tabindex="-1" role="dialog" aria-labelledby="keyboardModalLabel" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="keyboardModalLabel">Keyboard Shortcuts</h4>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th style="width: 20%;">Keys</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td class="help shortcut"><kbd>?</kbd></td>
+                    <td>Open this help</td>
+                  </tr>
+                  <tr>
+                    <td class="next shortcut"><kbd>n</kbd></td>
+                    <td>Next page</td>
+                  </tr>
+                  <tr>
+                    <td class="prev shortcut"><kbd>p</kbd></td>
+                    <td>Previous page</td>
+                  </tr>
+                  <tr>
+                    <td class="search shortcut"><kbd>s</kbd></td>
+                    <td>Search</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="modal-footer">
+            </div>
+        </div>
+    </div>
+</div>
+
+    </body>
+</html>
