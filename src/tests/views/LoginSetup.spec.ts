@@ -32,6 +32,7 @@ vi.mock('@nextcloud/axios', () => ({
 	default: {
 		get: vi.fn(),
 		post: vi.fn(),
+		delete: vi.fn(),
 	},
 }))
 
@@ -54,6 +55,14 @@ vi.mock('@nextcloud/vue/components/NcButton', () => ({
 	default: defineComponent({
 		emits: ['click'],
 		template: '<button type="button" @click="$emit(\'click\', $event)"><slot /></button>',
+	}),
+}))
+
+vi.mock('@nextcloud/vue/components/NcDialog', () => ({
+	default: defineComponent({
+		props: ['open', 'name', 'message'],
+		emits: ['update:open'],
+		template: '<div v-if="open" class="nc-dialog">{{ message }}<slot name="actions" /></div>',
 	}),
 }))
 
@@ -221,5 +230,43 @@ describe.each([
 		expect((wrapper.get('input[type="text"]').element as HTMLInputElement).value).toBe('')
 		expect(wrapper.text()).toContain('tr:Enter your identification (e.g. phone number to start the verification):')
 		expect(wrapper.text()).not.toContain(countryCodeHint)
+	})
+})
+
+describe('GatewaySettings disable confirmation', () => {
+	const openDialog = async () => {
+		const axios = (await import('@nextcloud/axios')).default
+		vi.mocked(axios.delete).mockReset()
+		vi.mocked(axios.get).mockResolvedValueOnce({ data: { state: 3, phoneNumber: '+33' } })
+		vi.mocked(axios.delete).mockResolvedValueOnce({ data: { state: 0, phoneNumber: null } })
+		const wrapper = mount(GatewaySettings, { props: makeProps() })
+		await flushPromises()
+		expect(wrapper.find('.nc-dialog').exists()).toBe(false)
+		await wrapper.get('button').trigger('click')
+		const [cancel, confirm] = wrapper.get('.nc-dialog').findAll('button')
+		return { axios, wrapper, cancel: cancel!, confirm: confirm! }
+	}
+
+	it('keeps the gateway enabled until the user confirms', async () => {
+		const { axios, wrapper, cancel } = await openDialog()
+		expect(axios.delete).not.toHaveBeenCalled()
+
+		await cancel.trigger('click')
+		await flushPromises()
+
+		expect(axios.delete).not.toHaveBeenCalled()
+		expect(wrapper.find('.nc-dialog').exists()).toBe(false)
+		expect(wrapper.text()).toContain('tr:Your account was successfully configured')
+	})
+
+	it('disables the gateway after the confirmation', async () => {
+		const { axios, wrapper, confirm } = await openDialog()
+
+		await confirm.trigger('click')
+		await flushPromises()
+
+		expect(axios.delete).toHaveBeenCalledExactlyOnceWith('/apps/twofactor_gateway/settings/signal/verification')
+		expect(wrapper.find('.nc-dialog').exists()).toBe(false)
+		expect(wrapper.text()).toContain('tr:You are not using Signal for two-factor authentication at the moment.')
 	})
 })
