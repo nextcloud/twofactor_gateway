@@ -454,8 +454,12 @@ export default defineComponent({
 	.card-config {
 		margin-top: 0.75rem;
 		display: grid;
-		grid-template-columns: max-content 1fr;
+		grid-template-columns: fit-content(60%) 1fr;
 		gap: 0.25rem 1rem;
+
+		.config-row {
+			display: contents;
+		}
 
 		.config-key {
 			color: var(--color-text-lighter);
