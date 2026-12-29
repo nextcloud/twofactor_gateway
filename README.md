@@ -9,7 +9,7 @@ A set of Nextcloud two-factor providers to send authentication codes via Signal,
 [![PHPUnit SQLite](https://github.com/nextcloud/twofactor_gateway/actions/workflows/phpunit-mysql.yml/badge.svg)](https://github.com/nextcloud/twofactor_gateway/actions/workflows/phpunit-mysql.yml)
 [![Code Coverage](https://scrutinizer-ci.com/g/nextcloud/twofactor_gateway/badges/coverage.png?b=master)](https://scrutinizer-ci.com/g/nextcloud/twofactor_gateway/?branch=master)
 [![Scrutinizer Code Quality](https://scrutinizer-ci.com/g/nextcloud/twofactor_gateway/badges/quality-score.png?b=master)](https://scrutinizer-ci.com/g/nextcloud/twofactor_gateway/?branch=master)
-[![Read the Docs](https://img.shields.io/readthedocs/nextcloud-twofactor-gateway.svg)](https://nextcloud-twofactor-gateway.readthedocs.io/en/latest/)
+[![Documentation](https://github.com/nextcloud/twofactor_gateway/actions/workflows/documentation.yml/badge.svg)](https://nextcloud.github.io/twofactor_gateway/)
 
 ![](https://raw.githubusercontent.com/ChristophWurst/twofactor_gateway/ae08ce30abfa866c7c7a486d850d4be07b83d82d/screenshots/challenge.png)
 
@@ -25,5 +25,5 @@ limited to SMS-based authentication.
 Absent support for the Login flow, after enabling Two Factor SMS, your legacy
 applications will accept device passwords. Read more on [managing devices].
 
-[admin documentation]: https://nextcloud-twofactor-gateway.readthedocs.io/en/latest/Admin%20Documentation/
-[managing devices]: https://docs.nextcloud.com/server/stable/user_manual/session_management.html#managing-devices
+[admin documentation]: https://nextcloud.github.io/twofactor_gateway/Admin%20Documentation/
+[managing devices]: https://docs.nextcloud.com/server/stable/user_manual/en/session_management.html#managing-devices
