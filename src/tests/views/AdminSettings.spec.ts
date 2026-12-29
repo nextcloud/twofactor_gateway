@@ -483,9 +483,9 @@ describe('AdminSettings', () => {
 			showModal: boolean
 		}).openEditById('whatsapp', 'gowhatsapp:1')
 
-		expect((wrapper.vm as { editingGatewayId: string }).editingGatewayId).toBe('whatsapp')
-		expect((wrapper.vm as { editingInstanceId: string }).editingInstanceId).toBe('gowhatsapp:1')
-		expect((wrapper.vm as { showModal: boolean }).showModal).toBe(true)
+		expect((wrapper.vm as unknown as { editingGatewayId: string }).editingGatewayId).toBe('whatsapp')
+		expect((wrapper.vm as unknown as { editingInstanceId: string }).editingInstanceId).toBe('gowhatsapp:1')
+		expect((wrapper.vm as unknown as { showModal: boolean }).showModal).toBe(true)
 	})
 
 	it('resolves routing target by emitted instance id', async () => {
@@ -510,8 +510,8 @@ describe('AdminSettings', () => {
 			routingItem: { instance: { id: string } } | null
 		}).openRoutingById('whatsapp', 'gw-1')
 
-		expect((wrapper.vm as { showRoutingModal: boolean }).showRoutingModal).toBe(true)
-		expect((wrapper.vm as { routingItem: { instance: { id: string } } | null }).routingItem?.instance.id).toBe('gw-1')
+		expect((wrapper.vm as unknown as { showRoutingModal: boolean }).showRoutingModal).toBe(true)
+		expect((wrapper.vm as unknown as { routingItem: { instance: { id: string } } | null }).routingItem?.instance.id).toBe('gw-1')
 	})
 
 	it('shows routing action when a gateway has only one instance and no routing metadata', async () => {
