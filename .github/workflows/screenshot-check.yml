@@ -1,0 +1,268 @@
+# SPDX-FileCopyrightText: 2026 LibreCode coop and contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Regenerates the images of the screenshots folder and compares them with the
+# committed ones. This workflow runs untrusted pull request code, so it only
+# has read access: screenshot-comment.yml posts the pull request comment from
+# the uploaded artifact.
+name: Screenshot check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshot-check-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      server-max: ${{ steps.versions.outputs.branches-max-list }}
+    steps:
+      - name: Checkout app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get version matrix
+        id: versions
+        uses: nextcloud-libraries/nextcloud-version-matrix@d96fc6d3fd6cb9fc67f92d72aed808e802a5e65b # v1.3.6
+
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+
+    outputs:
+      src: ${{ steps.changes.outputs.src }}
+
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: changes
+        continue-on-error: true
+        with:
+          filters: |
+            src:
+              - '.github/workflows/screenshot-check.yml'
+              - 'appinfo/**'
+              - 'composer.json'
+              - 'composer.lock'
+              - 'css/**'
+              - 'img/**'
+              - 'lib/**'
+              - 'src/**'
+              - 'templates/**'
+              - 'vendor-bin/**'
+              - 'playwright/router.php'
+              - 'playwright/screenshots.config.ts'
+              - 'playwright/screenshots/**'
+              - 'playwright/support/**'
+              - 'playwright.config.ts'
+              - 'screenshots/**'
+              - 'scripts/compare-screenshot.mjs'
+              - 'scripts/tests/compare-screenshot.test.mjs'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'vite.config.ts'
+
+  screenshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    needs: [matrix, changes]
+    if: needs.changes.outputs.src != 'false'
+
+    name: Screenshots
+
+    steps:
+      - name: Set app env
+        run: |
+          # Split and keep last
+          echo "APP_NAME=${GITHUB_REPOSITORY##*/}" >> "$GITHUB_ENV"
+
+      # Keep results outside the workspace: checking out the server into the
+      # workspace root deletes everything already there.
+      - name: Record pull request number
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          result_dir="$RUNNER_TEMP/screenshot-check"
+          mkdir -p "$result_dir"
+          echo "RESULT_DIR=$result_dir" >> "$GITHUB_ENV"
+          echo "$PR_NUMBER" > "$result_dir/pr-number.txt"
+
+      - name: Checkout server
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: true
+          repository: nextcloud/server
+          ref: ${{ fromJson(needs.matrix.outputs.server-max)[0] }}
+
+      - name: Checkout app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: apps/${{ env.APP_NAME }}
+
+      - name: Get php version
+        id: php_versions
+        uses: nextcloud-libraries/nextcloud-version-matrix@d96fc6d3fd6cb9fc67f92d72aed808e802a5e65b # v1.3.6
+        with:
+          filename: apps/${{ env.APP_NAME }}/appinfo/info.xml
+
+      - name: Set up php ${{ steps.php_versions.outputs.php-min }}
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # 2.41.0
+        with:
+          php-version: ${{ steps.php_versions.outputs.php-min }}
+          extensions: bz2, ctype, curl, dom, fileinfo, gd, iconv, intl, json, libxml, mbstring, openssl, pcntl, posix, session, simplexml, sqlite, pdo_sqlite, xmlreader, xmlwriter, zip, zlib
+          coverage: none
+          ini-file: development
+          # disable_functions: re-enable pcntl_* functions
+          # opcache.jit: PHP 8.3 function JIT corrupts OPcache SHM with first-class callables (fixed in 8.4+)
+          ini-values: disable_functions=, opcache.jit=${{ steps.php_versions.outputs.php-min == '8.3' && 'disable' || '1235' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up composer dependencies
+        working-directory: apps/${{ env.APP_NAME }}
+        run: |
+          composer remove nextcloud/ocp --dev --no-scripts
+          composer install --no-dev
+
+      - name: Read package.json node and npm engines version
+        uses: skjnldsv/read-package-engines-version-actions@06d6db44aa62f4609ba070f556ec24bc99fb85cb # v4
+        id: versions
+        with:
+          path: apps/${{ env.APP_NAME }}
+          fallbackNode: '^24'
+          fallbackNpm: '^11'
+
+      - name: Set up node ${{ steps.versions.outputs.nodeVersion }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ steps.versions.outputs.nodeVersion }}
+          cache: npm
+          cache-dependency-path: apps/${{ env.APP_NAME }}/package-lock.json
+
+      - name: Set up npm ${{ steps.versions.outputs.npmVersion }}
+        run: npm i -g 'npm@${{ steps.versions.outputs.npmVersion }}'
+
+      - name: Install node dependencies & build app
+        working-directory: apps/${{ env.APP_NAME }}
+        env:
+          CYPRESS_INSTALL_BINARY: 0
+          PUPPETEER_SKIP_DOWNLOAD: true
+        run: |
+          npm ci --prefer-offline
+          npm run build
+
+      - name: Test screenshot comparison
+        working-directory: apps/${{ env.APP_NAME }}
+        run: npm run test:screenshot-compare
+
+      - name: Install Chromium for locked Playwright version
+        working-directory: apps/${{ env.APP_NAME }}
+        run: npx playwright install --with-deps chromium
+
+      - name: Set up Nextcloud
+        run: |
+          mkdir data
+          ./occ maintenance:install \
+            --verbose \
+            --database=sqlite \
+            --admin-user admin \
+            --admin-pass admin
+          ./occ --version
+
+      - name: Set up the app
+        run: |
+          ./occ app:enable --force ${{ env.APP_NAME }}
+          ./occ config:system:set overwrite.cli.url --value 'http://localhost:8080'
+          ./occ config:system:set overwritehost --value 'localhost:8080'
+          # The fake SMS gateway of the generator runs on localhost.
+          ./occ config:system:set allow_local_remote_servers --value true --type boolean
+          ./occ config:system:set auth.bruteforce.protection.enabled --value false --type boolean
+          ./occ config:system:set ratelimit.protection.enabled --value false --type boolean
+
+      - name: Start PHP built-in server
+        run: |
+          # front_controller_active tells Nextcloud to generate clean URLs (without index.php prefix)
+          nohup env front_controller_active=true \
+            php -S 0.0.0.0:8080 -t . apps/${{ env.APP_NAME }}/playwright/router.php \
+            > "$RUNNER_TEMP/php-server.log" 2>&1 &
+          timeout 30 bash -c 'until curl --fail --silent http://localhost:8080/status.php > /dev/null; do sleep 1; done'
+
+      - name: Keep the committed screenshots
+        working-directory: apps/${{ env.APP_NAME }}
+        run: cp -r screenshots "$RESULT_DIR/expected"
+
+      - name: Generate screenshots
+        working-directory: apps/${{ env.APP_NAME }}
+        env:
+          PLAYWRIGHT_BASE_URL: http://localhost:8080
+          NEXTCLOUD_ADMIN_USER: admin
+          NEXTCLOUD_ADMIN_PASSWORD: admin
+        run: |
+          # An image that is no longer generated must not match its old version.
+          rm screenshots/*.png
+          npm run screenshots:refresh
+          cp -r screenshots "$RESULT_DIR/generated"
+
+      - name: Compare with the committed screenshots
+        id: compare
+        working-directory: apps/${{ env.APP_NAME }}
+        run: |
+          mkdir "$RESULT_DIR/diff" "$RESULT_DIR/result"
+          outdated=''
+          for name in $(cd "$RESULT_DIR" && ls expected generated | sed -n 's/\.png$//p' | sort -u); do
+            echo "$name:"
+            npm run --silent screenshots:compare -- \
+              "$RESULT_DIR/expected/$name.png" \
+              "$RESULT_DIR/generated/$name.png" \
+              "$RESULT_DIR/diff/$name.png" \
+              "$RESULT_DIR/result/$name.json" || outdated="$outdated $name.png"
+          done
+          echo "outdated=${outdated# }" >> "$GITHUB_OUTPUT"
+
+      - name: Upload screenshot check artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screenshot-check
+          path: ${{ env.RESULT_DIR }}/
+          retention-days: 30
+
+      - name: Fail when a screenshot is outdated
+        if: steps.compare.outputs.outdated != ''
+        env:
+          OUTDATED: ${{ steps.compare.outputs.outdated }}
+        run: |
+          echo "::error title=Screenshots outdated::The generated images differ from the screenshots folder: $OUTDATED. If the visual change is expected, commit the images of the generated folder of the screenshot-check artifact."
+          exit 1
+
+      - name: Print logs
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP/php-server.log" || true
+          cat data/nextcloud.log || true
+
+  summary:
+    permissions:
+      contents: none
+    runs-on: ubuntu-latest
+    needs: [changes, screenshot]
+
+    if: always()
+
+    name: screenshot-check-summary
+
+    steps:
+      - name: Summary status
+        run: if ${{ needs.changes.outputs.src != 'false' && needs.screenshot.result != 'success' }}; then exit 1; fi
